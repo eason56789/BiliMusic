@@ -1,0 +1,29 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+/app/build
+
+# Signing
+*.jks
+keystore.properties
+
+# Kotlin IDE caches
+.kotlin/
+
+# Debug artifacts
+tmp_debug.txt
+
+# Python (temp scripts)
+*.py
+__pycache__/
+
+*.apk
+*.aab
+*.zip

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/floatLyricControlRoot"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="20dp"
+    android:background="#E620262D"
+    android:clickable="true"
+    android:focusable="true">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="悬浮歌词设置"
+        android:textColor="#FFFFFFFF"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:paddingBottom="12dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="宽度"
+        android:textColor="#FFB3C1FF"
+        android:textSize="13sp" />
+
+    <SeekBar
+        android:id="@+id/ctlWidthSeek"
+        android:layout_width="240dp"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="高度"
+        android:textColor="#FFB3C1FF"
+        android:textSize="13sp" />
+
+    <SeekBar
+        android:id="@+id/ctlHeightSeek"
+        android:layout_width="240dp"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="字体大小"
+        android:textColor="#FFB3C1FF"
+        android:textSize="13sp" />
+
+    <SeekBar
+        android:id="@+id/ctlFontSeek"
+        android:layout_width="240dp"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        android:id="@+id/ctlCloseBtn"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="关闭"
+        android:textColor="#FFFF6B9C"
+        android:textSize="14sp"
+        android:paddingTop="12dp"
+        android:clickable="true" />
+
+</LinearLayout>
