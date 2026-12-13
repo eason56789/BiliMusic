@@ -25,7 +25,10 @@ import javax.inject.Inject
  * 榜单 id 约定：B 站 `bili:<rid>`，网易云 `netease:<id>`。
  * 各音源失败降级为空集合 / null + [Log.w]，不向上抛异常。
  */
-class ChartRepository @Inject constructor() {
+class ChartRepository @Inject constructor(
+    /** 音源开关快照：关掉 QQ / 酷狗后，榜单目录里也不再出现对应源 */
+    private val availability: com.bilimusic.data.api.SourceAvailability
+) {
 
     private val biliChartApi = BilibiliChartApi()
     private val neteaseChartsApi = NeteaseChartsApi()
@@ -42,7 +45,7 @@ class ChartRepository @Inject constructor() {
             .getOrElse { e -> Log.w(TAG, "QQ 榜单目录失败", e); emptyList() }
         val kugou = runCatching { kugouChartsApi.catalog() }
             .getOrElse { e -> Log.w(TAG, "酷狗榜单目录失败", e); emptyList() }
-        bili + netease + qq + kugou
+        (bili + netease + qq + kugou).filter { availability.isEnabled(it.source) }
     }
 
     /**
@@ -52,6 +55,17 @@ class ChartRepository @Inject constructor() {
      * @return 榜单分区；id 无法识别或接口失败返回 null
      */
     suspend fun getChart(chartId: String): ChartSection? = withContext(Dispatchers.IO) {
+        val sourceOfId = when {
+            chartId.startsWith(BILI_PREFIX) -> MusicSource.BILIBILI
+            chartId.startsWith(NETEASE_PREFIX) -> MusicSource.NETEASE
+            chartId.startsWith(QQ_PREFIX) -> MusicSource.QQMUSIC
+            chartId.startsWith(KUGOU_PREFIX) -> MusicSource.KUGOU
+            else -> null
+        }
+        if (sourceOfId != null && !availability.isEnabled(sourceOfId)) {
+            Log.w(TAG, "榜单所属音源已关闭: $chartId")
+            return@withContext null
+        }
         when {
             chartId.startsWith(BILI_PREFIX) -> {
                 val rid = chartId.removePrefix(BILI_PREFIX)
