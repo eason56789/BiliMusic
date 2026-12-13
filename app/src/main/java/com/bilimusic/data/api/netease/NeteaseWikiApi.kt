@@ -5,6 +5,7 @@ import com.bilimusic.data.model.Music
 import com.bilimusic.data.model.MusicSource
 import com.bilimusic.data.model.RemotePlaylistSummary
 import com.bilimusic.data.model.SongWiki
+import com.bilimusic.data.model.WikiArtist
 import com.bilimusic.data.model.WikiCreator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -147,6 +148,7 @@ class NeteaseWikiApi {
 
         // 2) 歌曲详情：专辑名/封面/艺人（失败留空）
         var detailSong: JSONObject? = null
+        var firstArtistId: Long = 0L
         try {
             val detail = wikiGet("https://music.163.com/api/song/detail?ids=%5B$songId%5D")
             detailSong = detail.optJSONArray("songs")?.optJSONObject(0)
@@ -156,6 +158,7 @@ class NeteaseWikiApi {
                 title = trimStr(detailSong.optString("name")) ?: ""
                 val artistArr = detailSong.optJSONArray("artists") ?: detailSong.optJSONArray("ar")
                 artists = arr(artistArr).mapNotNull { trimStr(it.optString("name")) }
+                firstArtistId = positiveNum(arr(artistArr).firstOrNull()?.opt("id")) ?: 0L
             }
         } catch (e: Exception) {
             Log.w(TAG, "wiki 歌曲详情失败 songId=$songId", e)
@@ -185,6 +188,9 @@ class NeteaseWikiApi {
             Log.w(TAG, "wiki 创作团队失败 songId=$songId", e)
         }
 
+        // 4) 艺人资料（加分项，失败留空；对齐 neteaseWiki.ts:284-300）
+        val wikiArtist = if (firstArtistId > 0L) getArtistDetail(firstArtistId) else null
+
         SongWiki(
             songId = songId.toString(),
             title = title,
@@ -196,8 +202,49 @@ class NeteaseWikiApi {
             summary = summary,
             creators = creators,
             similarSongs = similarSongs,
-            relatedPlaylists = relatedPlaylists
+            relatedPlaylists = relatedPlaylists,
+            artist = wikiArtist
         )
+    }
+
+    /**
+     * 艺人资料：基础信息走 `/v1/artist/{id}`（web 加密接口，含 briefDesc/musicSize/albumSize），
+     * 粉丝数单独走 `/artist/follow/count/get`（拿不到不影响主流程）。
+     * 对齐桌面 `netease.ts:761-785` 的 `getArtistDetail`。
+     */
+    suspend fun getArtistDetail(artistId: Long): WikiArtist? = withContext(Dispatchers.IO) {
+        if (artistId <= 0L) return@withContext null
+        try {
+            val raw = NeteaseApiClient.callWeApi("/v1/artist/$artistId", emptyMap())
+            if (raw.isBlank()) return@withContext null
+            val a = JSONObject(raw).optJSONObject("artist") ?: return@withContext null
+            var fans: Long? = null
+            try {
+                val fansRaw = NeteaseApiClient.callWeApi(
+                    "/artist/follow/count/get",
+                    mapOf("id" to artistId.toString())
+                )
+                val n = JSONObject(fansRaw).optJSONObject("data")?.optLong("fansCnt", -1L) ?: -1L
+                if (n >= 0L) fans = n
+            } catch (e: Exception) {
+                Log.w(TAG, "艺人粉丝数失败 artistId=$artistId", e)
+            }
+            val alias = arr(a.optJSONArray("alias")).mapNotNull { trimStr(it.toString()) }
+            WikiArtist(
+                id = artistId,
+                name = trimStr(a.optString("name")).orEmpty(),
+                avatarUrl = trimStr(a.optString("picUrl"))?.replace("http://", "https://")
+                    ?: trimStr(a.optString("cover"))?.replace("http://", "https://"),
+                briefDesc = trimStr(a.optString("briefDesc")),
+                musicSize = a.optInt("musicSize", -1).takeIf { it >= 0 },
+                albumSize = a.optInt("albumSize", -1).takeIf { it >= 0 },
+                fansCount = fans,
+                alias = alias
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "艺人资料失败 artistId=$artistId", e)
+            null
+        }
     }
 
     /** 走已有加密客户端的明文 GET 通道（复用 cookie 与 UA/Referer 拦截） */

@@ -44,6 +44,7 @@ import com.bilimusic.data.model.HotStat
 import com.bilimusic.data.model.Music
 import com.bilimusic.data.model.RemotePlaylistSummary
 import com.bilimusic.data.model.SongWiki
+import com.bilimusic.data.model.WikiArtist
 import com.bilimusic.data.model.WikiCreator
 import com.bilimusic.ui.components.BiliAsyncImage
 
@@ -173,6 +174,11 @@ fun SongWikiSheet(
             } else {
                 // ===== 基础信息：曲风 / BPM / 语种 / 专辑 / 简介 =====
                 item { BasicInfoCard(wiki = wikiData) }
+
+                // ===== 艺人资料（v8 新增板块） =====
+                wikiData.artist?.let { artist ->
+                    item { ArtistCard(artist = artist) }
+                }
 
                 // ===== 创作团队 =====
                 if (wikiData.creators.isNotEmpty()) {
@@ -305,6 +311,75 @@ private fun InfoRow(label: String, value: String) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
+    }
+}
+
+/**
+ * 艺人资料卡：头像 / 别名 / 曲数·专辑数·粉丝数 / 简介（折叠 4 行）。
+ * 数据来自 NeteaseWikiApi.getArtistDetail，取不到时整块不渲染。
+ */
+@Composable
+private fun ArtistCard(artist: WikiArtist) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        SectionTitle("艺人")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BiliAsyncImage(
+                model = artist.avatarUrl,
+                contentDescription = artist.name,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    artist.name.ifBlank { "未知艺人" },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val alias = artist.alias.joinToString(" / ")
+                if (alias.isNotBlank()) {
+                    Text(
+                        alias,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                val counters = buildList {
+                    artist.musicSize?.let { add("$it 首") }
+                    artist.albumSize?.let { add("$it 张专辑") }
+                    artist.fansCount?.let { add("${formatCount(it)} 粉丝") }
+                }
+                if (counters.isNotEmpty()) {
+                    Text(
+                        counters.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        artist.briefDesc?.takeIf { it.isNotBlank() }?.let { desc ->
+            Text(
+                desc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

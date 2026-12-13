@@ -134,12 +134,30 @@ data class SongWiki(
     val summary: String? = null,
     val creators: List<WikiCreator> = emptyList(),
     val similarSongs: List<Music> = emptyList(),
-    val relatedPlaylists: List<RemotePlaylistSummary> = emptyList()
+    val relatedPlaylists: List<RemotePlaylistSummary> = emptyList(),
+    /** 艺人资料板块（网易云 /v1/artist/{id} + 粉丝数） */
+    val artist: WikiArtist? = null
 ) {
     val isEmpty: Boolean
         get() = genres.isEmpty() && bpm == null && creators.isEmpty() &&
-            similarSongs.isEmpty() && relatedPlaylists.isEmpty() && summary.isNullOrBlank()
+            similarSongs.isEmpty() && relatedPlaylists.isEmpty() && summary.isNullOrBlank() &&
+            artist == null
 }
+
+/**
+ * 歌曲所属艺人资料（桌面 `getArtistDetail`）：头像/简介/曲数/专辑数/粉丝数。
+ * 作为 [SongWiki.artist] 的加分支，取不到时整块为 null（不影响其他板块）。
+ */
+data class WikiArtist(
+    val id: Long,
+    val name: String,
+    val avatarUrl: String? = null,
+    val briefDesc: String? = null,
+    val musicSize: Int? = null,
+    val albumSize: Int? = null,
+    val fansCount: Long? = null,
+    val alias: List<String> = emptyList()
+)
 
 /**
  * 每首歌的歌词偏移（桌面 lyricOffsets: songId → ms）。
