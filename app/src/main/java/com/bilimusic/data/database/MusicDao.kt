@@ -29,6 +29,16 @@ interface MusicDao {
     @Query("SELECT * FROM music WHERE title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%'")
     fun searchMusic(query: String): Flow<List<Music>>
 
+    // ===== Favorite（v8：独立收藏标记） =====
+    @Query("SELECT * FROM music WHERE favorite = 1 ORDER BY addedAt DESC")
+    fun getFavoriteSongs(): Flow<List<Music>>
+
+    @Query("UPDATE music SET favorite = :favorite WHERE id = :id")
+    suspend fun setFavorite(id: String, favorite: Boolean)
+
+    @Query("SELECT favorite FROM music WHERE id = :id")
+    suspend fun isFavorite(id: String): Boolean?
+
     // ===== Playlist =====
     @Query("SELECT * FROM playlist ORDER BY updatedAt DESC")
     fun getAllPlaylists(): Flow<List<Playlist>>

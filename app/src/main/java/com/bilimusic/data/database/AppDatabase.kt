@@ -17,7 +17,7 @@ import com.bilimusic.data.model.*
         DownloadedSong::class,
         LyricOffset::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -66,6 +66,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // v7 -> v8：独立收藏标记（此前「我的收藏」直接复用本地曲库，取消收藏会误删曲目）
+        //  · music 增加 favorite 列，收藏只是标记，不再等价于「在库里」
+        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `music` ADD COLUMN `favorite` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -73,7 +81,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "bilimusic.db"
                 )
-                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     // 兜底：v1~v4 的旧库没有可用迁移路径时，直接重建（避免升级崩溃）。
                     // 仅影响极老版本升级，且比闪退可恢复；现代版本均走 MIGRATION_5_6。
                     .fallbackToDestructiveMigration()

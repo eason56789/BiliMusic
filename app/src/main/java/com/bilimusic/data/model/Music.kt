@@ -1,5 +1,6 @@
 package com.bilimusic.data.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -64,7 +65,10 @@ data class Music(
     val qishuiId: String? = null,
     val favCount: Int? = null,
     /** 该曲目的逐字/逐行歌词是否已做过时间轴 sanity 校验（桌面 lyricSanity） */
-    val lyricChecked: Boolean = false
+    val lyricChecked: Boolean = false,
+    /** 收藏标记（v8 新增）：收藏与「曲目在库」解耦，取消收藏不会删除曲目 */
+    @ColumnInfo(name = "favorite")
+    val isFavorite: Boolean = false
 ) {
     val musicSource: MusicSource get() = MusicSource.fromKey(source)
 }

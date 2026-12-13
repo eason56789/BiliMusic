@@ -39,6 +39,25 @@ class MusicRepository @Inject constructor(
 
     suspend fun deleteMusic(music: Music) = musicDao.deleteMusic(music)
 
+    // ===== Favorite（v8：收藏是独立标记，不再依赖「曲目是否在本地库」） =====
+    fun getFavoriteSongs(): Flow<List<Music>> = musicDao.getFavoriteSongs()
+
+    /** 收藏/取消收藏：只改标记，不动曲目本身 */
+    suspend fun setFavorite(music: Music, favorite: Boolean) {
+        // 曲目还没入库时先补插一条，否则 UPDATE 无行可改
+        if (musicDao.getMusicById(music.id) == null) {
+            musicDao.insertMusic(music.copy(isFavorite = favorite))
+        } else {
+            musicDao.setFavorite(music.id, favorite)
+        }
+    }
+
+    suspend fun toggleFavorite(music: Music): Boolean {
+        val current = musicDao.isFavorite(music.id) ?: false
+        setFavorite(music, !current)
+        return !current
+    }
+
     fun searchMusic(query: String): Flow<List<Music>> = musicDao.searchMusic(query)
 
     // ===== Playlist =====

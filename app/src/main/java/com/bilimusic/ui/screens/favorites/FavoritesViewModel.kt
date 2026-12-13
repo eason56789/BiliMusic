@@ -18,9 +18,8 @@ import javax.inject.Inject
 /**
  * 我的收藏 ViewModel。
  *
- * 说明：当前 Android 库尚未落地独立的收藏标记表（桌面端 `favoriteIds` 的 Room 对应物），
- * 本页歌曲落点为本地音乐库（music 表）；音源筛选 / 本地搜索在 UI 层完成。
- * 取消收藏当前走 [MusicRepository.deleteMusic]，待收藏标记表补齐后替换为仅取消标记。
+ * v8 起收藏是 music 表上的独立标记（[Music.isFavorite]），与「曲目是否在库」解耦：
+ * 取消收藏只把标记置 false，不再删除曲目。音源筛选 / 本地搜索仍在 UI 层完成。
  */
 @HiltViewModel
 class FavoritesViewModel @Inject constructor(
@@ -33,8 +32,8 @@ class FavoritesViewModel @Inject constructor(
     val query: StateFlow<String> = _query.asStateFlow()
     val sourceFilter: StateFlow<MusicSource?> = _sourceFilter.asStateFlow()
 
-    /** 本地音乐库（收藏落点），未做搜索 / 音源过滤。 */
-    val library: StateFlow<List<Music>> = repository.getAllMusic()
+    /** 已收藏曲目（favorite = 1），未做搜索 / 音源过滤。 */
+    val library: StateFlow<List<Music>> = repository.getFavoriteSongs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** 本地歌单（含「我的收藏」歌单 / 导入歌单 / B 站收藏夹）。 */
@@ -49,10 +48,17 @@ class FavoritesViewModel @Inject constructor(
         _sourceFilter.value = source
     }
 
-    /** 取消收藏：当前从本地库移除该曲目（详见类注释的落点说明）。 */
+    /** 取消收藏：只清掉收藏标记，不删除曲目本身。 */
     fun removeFavorite(song: Music) {
         viewModelScope.launch {
-            repository.deleteMusic(song)
+            repository.setFavorite(song, false)
+        }
+    }
+
+    /** 收藏/取消收藏切换（供其他页面复用，例如播放页 ♡ 按钮）。 */
+    fun toggleFavorite(song: Music) {
+        viewModelScope.launch {
+            repository.toggleFavorite(song)
         }
     }
 }
