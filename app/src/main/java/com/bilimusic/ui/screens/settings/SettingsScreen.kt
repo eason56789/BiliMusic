@@ -177,6 +177,9 @@ private fun PersonalizationPage(uiState: SettingsUiState, viewModel: SettingsVie
     var showPageTransitionDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showBgDialog by remember { mutableStateOf(false) }
+    // 账号登录弹层（扫码）：音源云歌单入口
+    var showQqLoginSheet by remember { mutableStateOf(false) }
+    var showKugouLoginSheet by remember { mutableStateOf(false) }
     var bgImagePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri ->
@@ -194,6 +197,22 @@ private fun PersonalizationPage(uiState: SettingsUiState, viewModel: SettingsVie
             item { SettingsGroupHeader("音源") }
             item { SettingsSwitchItem(icon = Icons.Outlined.Headphones, title = "QQ 音乐", subtitle = "关闭后搜索页不展示 QQ 音源", checked = uiState.sourceQqEnabled, onCheckedChange = { viewModel.setSourceQqEnabled(it) }) }
             item { SettingsSwitchItem(icon = Icons.Outlined.MusicNote, title = "酷狗音乐", subtitle = "关闭后搜索页不展示酷狗音源", checked = uiState.sourceKugouEnabled, onCheckedChange = { viewModel.setSourceKugouEnabled(it) }) }
+            item {
+                SettingsItem(
+                    icon = Icons.Outlined.QrCode2,
+                    title = "QQ 音乐账号",
+                    subtitle = "扫码登录后可读取云歌单（未登录仅匿名可用）",
+                    onClick = { showQqLoginSheet = true }
+                )
+            }
+            item {
+                SettingsItem(
+                    icon = Icons.Outlined.QrCodeScanner,
+                    title = "酷狗音乐账号",
+                    subtitle = "扫码登录后可读取云歌单（未登录仅匿名可用）",
+                    onClick = { showKugouLoginSheet = true }
+                )
+            }
 
             // 播放设置
             item { SettingsGroupHeader("播放设置") }
@@ -268,6 +287,19 @@ private fun PersonalizationPage(uiState: SettingsUiState, viewModel: SettingsVie
             item { SettingsItem(icon = Icons.Outlined.Image, title = "播放器背景图", subtitle = if (uiState.backgroundImagePath.isNotBlank()) "已设置" else "未设置", onClick = { showBgDialog = true }) }
             item { Spacer(Modifier.height(32.dp)) }
         }
+    }
+
+    if (showQqLoginSheet) {
+        com.bilimusic.ui.screens.qq.QqLoginSheet(
+            onDismiss = { showQqLoginSheet = false },
+            onLoggedIn = { showQqLoginSheet = false }
+        )
+    }
+    if (showKugouLoginSheet) {
+        com.bilimusic.ui.screens.kugou.KugouLoginSheet(
+            onDismiss = { showKugouLoginSheet = false },
+            onLoggedIn = { showKugouLoginSheet = false }
+        )
     }
 
     if (showPageTransitionDialog) SimpleSelectDialog("页面过渡动画", listOf("slide" to "滑动", "fade" to "淡入淡出", "scale" to "缩放", "default" to "默认"), uiState.pageTransition, onSelect = { viewModel.setPageTransition(it); showPageTransitionDialog = false }, onDismiss = { showPageTransitionDialog = false })
