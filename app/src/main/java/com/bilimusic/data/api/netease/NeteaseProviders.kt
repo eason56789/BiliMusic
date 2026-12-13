@@ -301,6 +301,31 @@ class NeteaseChorusProvider @Inject constructor(
     }
 }
 
+/**
+ * 单曲详情：链接导入遇到「网易云单曲分享」时按 id 拉一首。
+ * 走既有 `getSongDetail` + [NeteaseSongParser.parseSongDetail]，与搜索/歌单同一条解析路径。
+ */
+@Singleton
+class NeteaseSongProvider @Inject constructor() : com.bilimusic.data.api.SourceSongProvider {
+    override val source: MusicSource = MusicSource.NETEASE
+
+    override suspend fun song(remoteId: String): Music? = withContext(Dispatchers.IO) {
+        val id = remoteId.trim().removePrefix("netease_").toLongOrNull()
+        if (id == null || id <= 0L) {
+            Log.w(TAG, "song: bad remoteId=$remoteId")
+            return@withContext null
+        }
+        runCatching {
+            NeteaseSongParser.parseSongDetail(NeteaseApiClient.getSongDetail(listOf(id)))
+                .firstOrNull()
+                ?.toMusic()
+        }.getOrElse {
+            Log.w(TAG, "song failed: ${it.message}")
+            null
+        }
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object NeteaseModule {
@@ -323,4 +348,8 @@ object NeteaseModule {
     @Provides
     @IntoSet
     fun chorusProvider(impl: NeteaseChorusProvider): com.bilimusic.data.api.ChorusProvider = impl
+
+    @Provides
+    @IntoSet
+    fun songProvider(impl: NeteaseSongProvider): com.bilimusic.data.api.SourceSongProvider = impl
 }

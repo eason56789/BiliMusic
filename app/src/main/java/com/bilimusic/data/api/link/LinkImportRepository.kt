@@ -10,6 +10,7 @@ import com.bilimusic.data.model.MusicSource
 import com.bilimusic.data.model.Playlist
 import com.bilimusic.data.model.PlaylistSong
 import com.bilimusic.data.model.RemotePlaylistDetail
+import com.bilimusic.data.model.RemotePlaylistSummary
 import com.bilimusic.data.preferences.AppPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -126,10 +127,32 @@ class LinkImportRepository @Inject constructor(
                 return@withContext null
             }
 
-            // 单曲链接：registry 当前仅提供歌单 / 搜索能力，单曲详情待音源方补齐后在此落库为单曲目歌单
+            // 单曲链接：走 SourceSongProvider 按远端 id 拉一首，落库为「单曲目歌单」
             if (parsed.kind == LinkKind.SONG) {
-                Log.w(TAG, "import: 单曲链接暂未接入音源取详情: ${parsed.rawUrl}")
-                return@withContext null
+                val songProvider = registry.song(parsed.source) ?: run {
+                    Log.w(TAG, "import: 未注册 ${parsed.source.label} 单曲提供方（或该音源已被关闭）")
+                    return@withContext null
+                }
+                val song = songProvider.song(parsed.id) ?: run {
+                    Log.w(TAG, "import: 单曲详情为空或不可访问: ${parsed.source.label} ${parsed.id}")
+                    return@withContext null
+                }
+                val singleDetail = RemotePlaylistDetail(
+                    summary = RemotePlaylistSummary(
+                        source = parsed.source,
+                        remoteId = parsed.id,
+                        name = song.title.ifBlank { "单曲导入" },
+                        coverUrl = song.coverUrl,
+                        songCount = 1,
+                        creator = song.artist.ifBlank { null },
+                        description = "单曲分享导入",
+                        syncable = false
+                    ),
+                    songs = listOf(song)
+                )
+                val singleResult = upsertImportedPlaylist(parsed, singleDetail)
+                prefs.addLinkImportHistory(link)
+                return@withContext singleResult
             }
 
             val provider = registry.playlist(parsed.source) ?: run {
