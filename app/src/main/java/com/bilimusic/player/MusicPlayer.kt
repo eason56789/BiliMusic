@@ -24,6 +24,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -31,6 +32,7 @@ import com.bilimusic.MainActivity
 import com.bilimusic.service.MusicService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.bilimusic.data.model.*
+import com.bilimusic.data.player.PlayableSource
 import com.bilimusic.data.preferences.AppPreferences
 import com.bilimusic.data.repository.MusicRepository
 import kotlinx.coroutines.*
@@ -113,6 +115,11 @@ class MusicPlayer @Inject constructor(
     private var retryCount = 0
     private val maxRetries = 3
     private var pendingAutoPlay = false
+
+    // 当前播放音源的直链与防盗链请求头：401/403 去头回退重放一次时使用
+    private var currentUrl: String = ""
+    private var currentHeaders: Map<String, String> = emptyMap()
+    private var headerFallbackDone = false
 
     // 缓存专用 HTTP 客户端（独立于下载队列）
     private val cacheHttpClient by lazy {
@@ -364,6 +371,27 @@ class MusicPlayer @Inject constructor(
 
                 override fun onPlayerError(error: PlaybackException) {
                     Log.e("MusicPlayer", "ExoPlayer error: ${error.errorCodeName} ${error.message}")
+                    // 防盗链自定义头被拒（401/403）：去掉请求头回退重放一次，仅一次，不抛崩播放器。
+                    // 直链本身在无 Referer 时通常也可播；若仍失败则继续走下面的重试 / 切歌逻辑。
+                    val responseCode = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+                    if ((responseCode == 401 || responseCode == 403) && currentHeaders.isNotEmpty() && !headerFallbackDone) {
+                        headerFallbackDone = true
+                        if (currentUrl.isNotBlank()) {
+                            Log.w(TAG, "HTTP $responseCode 自定义请求头被拒，去头回放一次: ${_currentSong.value?.title}")
+                            scope.launch {
+                                try {
+                                    val player = getOrCreatePlayer()
+                                    player.setMediaSource(buildMediaSource(currentUrl, emptyMap()))
+                                    player.prepare()
+                                    if (pendingAutoPlay) player.playWhenReady = true
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "去头回放失败: ${e.message}")
+                                    playNext()
+                                }
+                            }
+                            return
+                        }
+                    }
                     if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
                         val failedSong = _currentSong.value
                         retryCount++
@@ -412,7 +440,13 @@ class MusicPlayer @Inject constructor(
         return exoPlayer!!
     }
 
-    private fun buildMediaSource(url: String): MediaSource {
+    /**
+     * 构建 MediaSource。
+     *
+     * @param headers 音源防盗链请求头（Referer / UA 等）；来自 PlaybackSourceResolver 的取流结果。
+     *                显式头覆盖按音源域名推断的默认 Referer，保证 QQ / 酷狗直链携带正确防盗链头。
+     */
+    private fun buildMediaSource(url: String, headers: Map<String, String> = emptyMap()): MediaSource {
         // 本地文件：直接传 file:// URI
         val uri = if (url.startsWith("/") || url.startsWith("file://") || url.startsWith("content://")) {
             android.net.Uri.parse(url)
@@ -423,16 +457,18 @@ class MusicPlayer @Inject constructor(
             return ProgressiveMediaSource.Factory(androidx.media3.datasource.DefaultDataSource.Factory(context))
                 .createMediaSource(MediaItem.fromUri(uri))
         }
-        val headers = mutableMapOf<String, String>()
-        headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        val baseHeaders = mutableMapOf<String, String>()
+        baseHeaders["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         // 根据音源使用不同的 Referer
         when {
             url.contains("music.126.net") || url.contains("music.163.com") ->
-                headers["Referer"] = "https://music.163.com/"
+                baseHeaders["Referer"] = "https://music.163.com/"
             else ->
-                headers["Referer"] = "https://www.bilibili.com/"
+                baseHeaders["Referer"] = "https://www.bilibili.com/"
         }
-        val dataSourceFactory = DefaultHttpDataSource.Factory().setDefaultRequestProperties(headers)
+        // 取流结果显式给出的头覆盖默认头（同名字段以显式头为准）
+        val mergedHeaders = baseHeaders + headers
+        val dataSourceFactory = DefaultHttpDataSource.Factory().setDefaultRequestProperties(mergedHeaders)
         return ProgressiveMediaSource.Factory(dataSourceFactory)
             .createMediaSource(MediaItem.fromUri(Uri.parse(url)))
     }
@@ -446,7 +482,23 @@ class MusicPlayer @Inject constructor(
         return if (p.startsWith("content://") || java.io.File(p).exists()) p else null
     }
 
+    /**
+     * 兼容旧签名：未走解析器的既有调用方（B站 / 网易云 / 本地）行为不变。
+     */
     fun playSong(song: Music, songList: List<Music>? = null, autoPlay: Boolean = true, preferLocal: Boolean = true) {
+        playSongInternal(song, songList, autoPlay, preferLocal, null)
+    }
+
+    /**
+     * 播放已解析好的音源（含防盗链请求头）。
+     * 供 [com.bilimusic.data.player.PlaybackSourceResolver] 取流链路调用；
+     * 对应桌面端 audio.ts:415-575 prepareAudioInner 返回的代理 / 直链结果。
+     */
+    fun playSong(source: PlayableSource, song: Music, songList: List<Music>? = null, autoPlay: Boolean = true, preferLocal: Boolean = true) {
+        playSongInternal(song, songList, autoPlay, preferLocal, source)
+    }
+
+    private fun playSongInternal(song: Music, songList: List<Music>? = null, autoPlay: Boolean = true, preferLocal: Boolean = true, source: PlayableSource?) {
         retryCount = 0
         // 切歌时清除旧封面缓存
         coverBitmap = null
@@ -459,7 +511,10 @@ class MusicPlayer @Inject constructor(
             // 不依赖网络 URL（避免 URL 过期、省流量、播放更稳定）。
             // preferLocal=false 用于"更换音源"等用户主动选源的场景，尊重用户选择。
             val localPath = if (preferLocal) localPathFor(song) else null
-            val url = localPath ?: song.url ?: song.localPath ?: ""
+            val url = localPath ?: source?.url ?: song.url ?: song.localPath ?: ""
+            currentUrl = url
+            currentHeaders = if (localPath != null) emptyMap() else source?.headers.orEmpty()
+            headerFallbackDone = false
             if (url.isBlank()) {
                 _error.value = "没有可播放的音频"
                 return
@@ -480,7 +535,7 @@ class MusicPlayer @Inject constructor(
                         _playlist.value = _playlist.value.map { if (it.id == song.id) updated else it }
                         // 用纯音频 URL 重播（替换 media source）
                         val player = getOrCreatePlayer()
-                        player.setMediaSource(buildMediaSource(audioUrl))
+                        player.setMediaSource(buildMediaSource(audioUrl, currentHeaders))
                         player.prepare()
                         if (autoPlay) pendingAutoPlay = true
                     }
@@ -500,7 +555,7 @@ class MusicPlayer @Inject constructor(
             }
             player.volume = _volume.value
             player.playbackParameters = PlaybackParameters(_playbackSpeed.value, _pitch.value)
-            player.setMediaSource(buildMediaSource(url))
+            player.setMediaSource(buildMediaSource(url, currentHeaders))
             player.prepare()
             // STATE_READY 时恢复播放
             if (autoPlay) {

@@ -9,7 +9,7 @@ import com.bilimusic.data.model.SongChorus
 /**
  * 音源能力契约。
  *
- * 桌面端这些能力散落在 `src/main/api/*.ts` 的 20 个文件里，手机端此前只有 B 站/网易云两条硬编码链路。
+ * 桌面端这些能力散落在 `src/main/api` 下的 20 个文件里，手机端此前只有 B 站/网易云两条硬编码链路。
  * 这里统一成按 [MusicSource] 注册的能力接口，新增音源只需实现接口并 @IntoSet 绑定，
  * 搜索页/播放器/歌单页不再关心具体平台。
  */

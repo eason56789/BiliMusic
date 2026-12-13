@@ -2,8 +2,10 @@ package com.bilimusic.ui.screens.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.util.Log
 import com.bilimusic.data.api.BilibiliApiClient
 import com.bilimusic.data.model.*
+import com.bilimusic.data.player.PlaybackSourceResolver
 import com.bilimusic.data.preferences.AppPreferences
 import com.bilimusic.data.repository.MusicRepository
 import com.bilimusic.player.MusicPlayer
@@ -19,6 +21,9 @@ import javax.inject.Inject
 
 data class PlayerUiState(
     val currentSong: Music? = null,
+    // 当前播放音源是否为「B 站垫底」兜底：QQ/酷狗/VIP 等原音源不可用时自动换源为 B 站同曲，
+    // 供 UI 提示「已切到 B 站音源」。仅新增字段，不改动既有状态。
+    val isFallbackSource: Boolean = false,
     val isPlaying: Boolean = false,
     // 注意：播放位置（currentPosition）不放在 uiState 中 —— 它随播放器 250ms 轮询变化，
     // 若写入 uiState 会导致整棵播放器 UI（模糊背景/封面/控件）以 4Hz 频率重组，造成动画卡顿。
@@ -92,7 +97,8 @@ class PlayerViewModel @Inject constructor(
     @ApplicationContext private val context: android.content.Context,
     private val musicPlayer: MusicPlayer,
     private val preferences: AppPreferences,
-    private val repository: com.bilimusic.data.repository.MusicRepository
+    private val repository: com.bilimusic.data.repository.MusicRepository,
+    private val playbackResolver: PlaybackSourceResolver
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PlayerUiState())
@@ -415,7 +421,45 @@ class PlayerViewModel @Inject constructor(
     fun playSongAt(index: Int) {
         val list = _uiState.value.playlist
         if (index in list.indices) {
-            musicPlayer.playSongList(list, index)
+            viewModelScope.launch { resolveAndPlay(list[index], list) }
+        }
+    }
+
+    /**
+     * 切歌前经 [PlaybackSourceResolver] 取流：拿到含防盗链请求头的 [PlayableSource] 后再交给播放器。
+     *
+     * - 注册表取流成功：直链 + 显式头播放，`isFallbackSource=false`；
+     * - 原音源不可用（VIP/无版权/未实现）且兜底命中：B 站同曲播放，`isFallbackSource=true`，
+     *   并 `Log.i` 记录原音源与兜底音源；
+     * - B 站 / 网易云 / 本地：解析器短路返回 null，回退既有播放链路，行为不变；
+     * - 解析过程异常：记日志后回退旧链路，不影响播放器。
+     */
+    private suspend fun resolveAndPlay(song: Music, list: List<Music>?, autoPlay: Boolean = true) {
+        try {
+            val resolved = playbackResolver.resolve(song)
+            if (resolved != null) {
+                _uiState.update { it.copy(isFallbackSource = resolved.fromFallback) }
+                if (resolved.fromFallback) {
+                    Log.i(
+                        "PlayerVM",
+                        "兜底命中: 原音源=${song.source} title=${song.title} artist=${song.artist} -> Bilibili 兜底音源"
+                    )
+                } else {
+                    Log.i(
+                        "PlayerVM",
+                        "直链取流: 音源=${song.source} title=${song.title} quality=${resolved.quality}"
+                    )
+                }
+                musicPlayer.playSong(resolved, song, list, autoPlay)
+            } else {
+                _uiState.update { it.copy(isFallbackSource = false) }
+                val target = list ?: listOf(song)
+                musicPlayer.playSongList(target, target.indexOf(song).coerceAtLeast(0))
+            }
+        } catch (e: Exception) {
+            Log.w("PlayerVM", "resolver 取流失败，回退旧链路: ${e.message}")
+            _uiState.update { it.copy(isFallbackSource = false) }
+            musicPlayer.playSong(song, list)
         }
     }
 

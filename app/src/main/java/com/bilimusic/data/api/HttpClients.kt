@@ -1,7 +1,9 @@
 package com.bilimusic.data.api
 
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.util.concurrent.TimeUnit
 
@@ -74,10 +76,7 @@ object HttpClients {
         ua: String = UA_MOBILE,
         client: OkHttpClient = this.client
     ): Response {
-        val body = okhttp3.RequestBody.create(
-            okhttp3.MediaType.Companion.toMediaType("application/json; charset=utf-8"),
-            json
-        )
+        val body = json.toRequestBody("application/json; charset=utf-8".toMediaType())
         val builder = Request.Builder().url(url).post(body)
         builder.header("User-Agent", ua)
         referer?.let { builder.header("Referer", it) }
@@ -85,6 +84,12 @@ object HttpClients {
         return client.newCall(builder.build()).execute()
     }
 
-    /** 小工具：执行并读 body 字符串（调用方负责在 IO 线程） */
-    fun Response.textAndClose(): String = use { it.body?.string().orEmpty() }
 }
+
+/**
+ * 小工具：执行并读 body 字符串（调用方负责在 IO 线程）。
+ *
+ * 必须是文件级扩展而不是 [HttpClients] 的成员扩展——成员扩展只能在对象内部调用，
+ * 而 QQ/酷狗/网易等 Provider 都在包外使用它。
+ */
+fun Response.textAndClose(): String = use { it.body?.string().orEmpty() }
