@@ -1,0 +1,38 @@
+vite v6.4.6 building for production...
+transforming...
+✓ 2974 modules transformed.
+rendering chunks...
+computing gzip size...
+../app/src/main/assets/folia/index.html                              0.93 kB │ gzip:   0.58 kB
+../app/src/main/assets/folia/assets/nebbiaRaindrop-DNADElS4.png     33.91 kB
+../app/src/main/assets/folia/assets/avatar16-ArnYpui1.png           89.25 kB
+../app/src/main/assets/folia/assets/avatar3-B6cnFWjw.png            93.99 kB
+../app/src/main/assets/folia/assets/avatar14-CBpDl60V.png           96.39 kB
+../app/src/main/assets/folia/assets/avatar2-BRI_tODq.png            96.93 kB
+../app/src/main/assets/folia/assets/avatar13-BLkVmCpT.png           99.33 kB
+../app/src/main/assets/folia/assets/avatar4-Y-KcrTzT.png            99.58 kB
+../app/src/main/assets/folia/assets/avatar15-C2OxZCj0.png           99.89 kB
+../app/src/main/assets/folia/assets/avatar5-BxY7-zr6.png           101.33 kB
+../app/src/main/assets/folia/assets/avatar17-BZuTMTOs.png          104.87 kB
+../app/src/main/assets/folia/assets/avatar12-B4LHfwpL.png          107.76 kB
+../app/src/main/assets/folia/assets/avatar11-D5EpZmXh.png          111.15 kB
+../app/src/main/assets/folia/assets/avatar9-BWpdcbTN.png           111.31 kB
+../app/src/main/assets/folia/assets/avatar8-DIg2eqo0.png           112.12 kB
+../app/src/main/assets/folia/assets/avatar6-1W132-ET.png           113.94 kB
+../app/src/main/assets/folia/assets/avatar10-CEta-Hap.png          115.46 kB
+../app/src/main/assets/folia/assets/sleepy1-CFKtKEz1.png           189.84 kB
+../app/src/main/assets/folia/assets/sleepy3-BRCSL4xz.png           217.25 kB
+../app/src/main/assets/folia/assets/normal1-DdKyzCI1.png           226.50 kB
+../app/src/main/assets/folia/assets/sleepy2-Bt7GSEow.png           231.77 kB
+../app/src/main/assets/folia/assets/love1-DlyFBRdf.png             232.15 kB
+../app/src/main/assets/folia/assets/happy1-Cv5XJc7k.png            234.10 kB
+../app/src/main/assets/folia/assets/vibe1-D5hnimRc.png             238.34 kB
+../app/src/main/assets/folia/assets/vibe2-LWIM9ces.png             260.27 kB
+../app/src/main/assets/folia/assets/vibe3-DwUTsaJA.png             261.69 kB
+../app/src/main/assets/folia/assets/folia.js                     2,119.73 kB │ gzip: 763.30 kB
+
+(!) Some chunks are larger than 2000 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 14.66s

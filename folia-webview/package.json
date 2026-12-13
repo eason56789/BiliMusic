@@ -1,0 +1,28 @@
+{
+  "name": "folia-webview",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Folia lyrics visualizer packed for Android WebView (file:///android_asset/folia/)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@chenglou/pretext": "^1.0.0",
+    "@paper-design/shaders": "^0.0.80",
+    "@paper-design/shaders-react": "^0.0.80",
+    "framer-motion": "^13.5.1",
+    "lucide-react": "^1.66.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  }
+}

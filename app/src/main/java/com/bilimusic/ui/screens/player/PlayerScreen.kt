@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.ContentScale
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bilimusic.ui.components.BiliAsyncImage
+import com.bilimusic.ui.components.FoliaStyleSheet
+import com.bilimusic.ui.components.FoliaWebView
 import com.bilimusic.data.model.PlayMode
 import com.bilimusic.data.model.ProgressBarStyle
 import com.bilimusic.data.model.SongChorus
@@ -233,6 +235,11 @@ private fun PlayerContent(
     var showCommentsSheet by remember { mutableStateOf(false) }
     var showPageSheet by remember { mutableStateOf(false) }
     var showWikiSheet by remember { mutableStateOf(false) }
+
+    // folia 可视化:歌词列表 ↔ WebView 舞台切换;样式选择弹层与当前样式 id(本地记忆)
+    var showFoliaVisual by remember { mutableStateOf(false) }
+    var showFoliaSheet by remember { mutableStateOf(false) }
+    var foliaStyleId by remember { mutableStateOf("classic") }
 
     // 高潮点（副歌区间）：独立 VM，经 SourceRegistry 取数，失败静默降级为空
     val chorusViewModel: ChorusViewModel = hiltViewModel()
@@ -438,6 +445,23 @@ private fun PlayerContent(
                                             }
                                         }
                                     }
+                                    // folia 可视化入口:切到 WebView 舞台;旁边按钮打开样式选择弹层
+                                    IconButton(onClick = { showFoliaVisual = !showFoliaVisual }) {
+                                        Icon(
+                                            if (showFoliaVisual) Icons.Filled.Palette else Icons.Outlined.Palette,
+                                            contentDescription = "可视化",
+                                            tint = if (showFoliaVisual) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    if (showFoliaVisual) {
+                                        IconButton(onClick = { showFoliaSheet = true }) {
+                                            Icon(
+                                                Icons.Outlined.Style,
+                                                contentDescription = "可视化样式",
+                                                tint = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
                                     // 收起在右上角
                                     IconButton(onClick = onMinimize) {
                                         Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "收起", tint = MaterialTheme.colorScheme.onSurface)
@@ -445,7 +469,21 @@ private fun PlayerContent(
                                 }
 
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    if (displayedLyrics.isNotEmpty()) {
+                                    if (showFoliaVisual) {
+                                        // folia 可视化舞台:WebView 承载 folia 引擎,跟随当前播放进度
+                                        FoliaWebView(
+                                            lyrics = displayedLyrics,
+                                            positionFlow = positionFlow,
+                                            isPlaying = uiState.isPlaying,
+                                            durationMs = uiState.duration,
+                                            title = song.title,
+                                            artist = song.artist,
+                                            coverUrl = song.coverUrl,
+                                            styleId = foliaStyleId,
+                                            onStyleChange = { foliaStyleId = it },
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else if (displayedLyrics.isNotEmpty()) {
                                         LyricsView(
                                             lyrics = displayedLyrics, positionFlow = positionFlow,
                                             isPlaying = uiState.isPlaying,
@@ -838,6 +876,15 @@ private fun PlayerContent(
                         ).show()
                     },
                     onDismiss = { showWikiSheet = false }
+                )
+            }
+
+            // folia 可视化样式选择弹层
+            if (showFoliaSheet) {
+                FoliaStyleSheet(
+                    currentStyleId = foliaStyleId,
+                    onSelect = { foliaStyleId = it },
+                    onDismiss = { showFoliaSheet = false }
                 )
             }
 
