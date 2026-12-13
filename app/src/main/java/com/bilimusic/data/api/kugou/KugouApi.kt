@@ -19,7 +19,7 @@ import java.util.zip.Inflater
 import android.util.Base64
 
 /**
- * 酷狗音乐音源 API（匿名链路，未实现扫码登录）。
+ * 酷狗音乐音源 API（匿名搜索 / 取流 / 歌词 / 高潮点；登录态见 [KugouLogin]）。
  *
  * 对应桌面端（只读参考，未做修改）：
  * - 单曲搜索：`kugou.ts:58-99` `songsearch.kugou.com/song_search_v2`
@@ -33,9 +33,7 @@ import android.util.Base64
  *
  * 网络调用一律 [Dispatchers.IO]；任何异常 catch 后 `Log.w` 并返回 null / emptyList。
  *
- * TODO(扫码登录，本批未实现)：桌面 `kugouLogin.ts:1-135` 提供普通版 / 概念版扫码登录
- * （`v2/qrcode` 建码 → `v2/get_userinfo_qrcode` 轮询，Bs 签名，成功后保存 token/userid/vipToken）；
- * 登录态云歌单协议见 `qqkugou.ts:185-494`。Android 端待账号体系落地后再补。
+ * 扫码登录 / 登录态云歌单见同包 [KugouLogin]（桌面 `kugouLogin.ts:1-135`、`qqkugou.ts:185-494`）。
  */
 object KugouApi {
 
@@ -101,7 +99,7 @@ object KugouApi {
      * 归一化酷狗封面 URL（对齐 kugou.ts:37-46）：
      * `{size}` 占位符替换为尺寸档；已是具体 `/数字/` 尺寸段的换成目标档位；其余原样返回。
      */
-    private fun normalizeCover(raw: String?, size: Int = COVER_SIZE): String? {
+    internal fun normalizeCover(raw: String?, size: Int = COVER_SIZE): String? {
         val s = raw?.trim().orEmpty()
         if (s.isBlank()) return null
         if (s.contains("{size}")) return s.replace("{size}", size.toString())
@@ -511,6 +509,62 @@ object KugouApi {
             kugouAlbumId = it.optString("album_id").ifBlank { null },
             vipOnly = pay > 0 && priv > 0
         )
+    }
+
+    /**
+     * 单曲详情（链接导入遇到「单曲分享」时，按 hash 拉一首 [Music]）。
+     *
+     * 复用 kugou.ts:276-316 `getSongInfo.php` 链路：响应给 `songName/singerName/fileName/
+     * albumid/album_audio_id/album_img/timeLength`；该接口不返回专辑名，album 记 null。
+     * 远端 id 即酷狗 hash，归一化后歌曲 id 统一 `kg_<hash>`；取不到标题返回 null。
+     */
+    suspend fun songByHash(hash: String): Music? = withContext(Dispatchers.IO) {
+        val clean = hash.removePrefix("kg_").removePrefix("kg-").trim()
+        if (clean.isBlank()) return@withContext null
+        try {
+            val resp = HttpClients.get(
+                "$SONG_INFO?cmd=playInfo&hash=${urlEncode(clean)}",
+                referer = "https://m.kugou.com/",
+                ua = HttpClients.UA_DESKTOP
+            )
+            val json = JSONObject(resp.textAndClose())
+            val reqHash = json.optString("req_hash")
+                .ifBlank { json.optString("hash") }
+                .uppercase()
+                .ifBlank { clean.uppercase() }
+
+            val fileName = decodeEntities(json.optString("fileName").trim())
+            val dash = fileName.indexOf(" - ")
+            val title = decodeEntities(json.optString("songName")).ifBlank {
+                if (dash > 0) fileName.substring(dash + 3).trim() else fileName
+            }
+            if (title.isBlank()) return@withContext null
+            val artist = decodeEntities(json.optString("singerName").ifBlank { json.optString("author_name") }).ifBlank {
+                if (dash > 0) fileName.substring(0, dash).trim() else "未知"
+            }
+
+            val durationSec = json.optDouble("timeLength", 0.0)
+            val cover = normalizeCover(json.optString("album_img").ifBlank { json.optString("imgUrl") })
+            val pay = json.optInt("pay_type", 0)
+            val priv = json.optInt("privilege", 0)
+
+            Music(
+                id = "kg_$reqHash",
+                title = title,
+                artist = artist,
+                album = null,
+                coverUrl = cover,
+                duration = (durationSec * 1000).toLong().coerceAtLeast(0L),
+                source = MusicSource.KUGOU.name,
+                kugouHash = reqHash,
+                kugouMixId = json.optString("album_audio_id").ifBlank { json.optString("audio_id") }.ifBlank { null },
+                kugouAlbumId = json.optString("albumid").ifBlank { json.optString("req_albumid") }.ifBlank { null },
+                vipOnly = pay > 0 && priv > 0
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "songByHash failed: $hash", e)
+            null
+        }
     }
 
     // ============================== 取流 ==============================
