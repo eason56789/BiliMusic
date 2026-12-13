@@ -3,6 +3,7 @@ package com.bilimusic.data.api.qq
 import com.bilimusic.data.api.SourceLyricProvider
 import com.bilimusic.data.api.SourcePlaylistProvider
 import com.bilimusic.data.api.SourceSearchProvider
+import com.bilimusic.data.api.SourceSongProvider
 import com.bilimusic.data.api.StreamResolver
 import dagger.Module
 import dagger.Provides
@@ -27,6 +28,10 @@ object QqModule {
     @Provides
     @IntoSet
     fun provideQqPlaylistProvider(impl: QqPlaylistProvider): SourcePlaylistProvider = impl
+
+    @Provides
+    @IntoSet
+    fun provideQqSongProvider(): SourceSongProvider = QqSongProvider()
 
     @Provides
     @IntoSet

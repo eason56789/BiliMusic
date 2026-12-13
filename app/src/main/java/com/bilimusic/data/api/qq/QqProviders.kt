@@ -5,6 +5,7 @@ import com.bilimusic.data.api.ResolvedStream
 import com.bilimusic.data.api.SourceLyricProvider
 import com.bilimusic.data.api.SourcePlaylistProvider
 import com.bilimusic.data.api.SourceSearchProvider
+import com.bilimusic.data.api.SourceSongProvider
 import com.bilimusic.data.api.StreamResolver
 import com.bilimusic.data.model.Music
 import com.bilimusic.data.model.MusicSource
@@ -35,6 +36,18 @@ class QqSearchProvider : SourceSearchProvider {
     }
 }
 
+/** 单曲详情：remoteId 为 QQ mid（兼容带 `qq_` 前缀），归一化为 `qq_<mid>` 的 Music */
+class QqSongProvider : SourceSongProvider {
+
+    override val source: MusicSource = MusicSource.QQMUSIC
+
+    override suspend fun song(remoteId: String): Music? {
+        val mid = remoteId.removePrefix("qq_").trim()
+        if (mid.isEmpty()) return null
+        return QqApi.songByMid(mid)
+    }
+}
+
 /**
  * 歌单 / 榜单能力。
  *
@@ -45,7 +58,8 @@ class QqSearchProvider : SourceSearchProvider {
  */
 @Singleton
 class QqPlaylistProvider @Inject constructor(
-    private val charts: QqChartsApi
+    private val charts: QqChartsApi,
+    private val login: QqLogin
 ) : SourcePlaylistProvider {
 
     override val source: MusicSource = MusicSource.QQMUSIC
@@ -67,6 +81,15 @@ class QqPlaylistProvider @Inject constructor(
                 syncable = true
             )
         }
+    }
+
+    /**
+     * 登录用户的自建 / 收藏歌单（QQ 实现类扩展，非全局契约；桌面 qqmusic.ts:865-925）。
+     * 未登录或拉取失败返回空列表；「未登录」与「拉取失败」的区分在 [QqLogin.PlaylistResult]。
+     */
+    suspend fun userPlaylists(): List<RemotePlaylistSummary> = when (val result = login.userPlaylists()) {
+        is QqLogin.PlaylistResult.Success -> result.playlists
+        else -> emptyList()
     }
 
     override suspend fun playlistDetail(remoteId: String): RemotePlaylistDetail? {

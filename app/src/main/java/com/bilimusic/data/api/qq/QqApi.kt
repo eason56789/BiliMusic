@@ -196,6 +196,52 @@ object QqApi {
         }
     }
 
+    // ============================== 单曲详情 ==============================
+
+    /**
+     * 单曲详情：按 mid 拉取归一化 [Music]（桌面 songDetail 链路；trackInfo 接口见
+     * `qqLyrics.ts:254-274`，字段 id/name/interval/singer/album）。
+     *
+     * 该接口不回传 mid，用入参补齐；拉不到曲目或标题为空返回 null。
+     */
+    suspend fun songByMid(mid: String): Music? = withContext(Dispatchers.IO) {
+        if (mid.isBlank()) return@withContext null
+        try {
+            val track = trackInfoByMid(mid) ?: return@withContext null
+            val name = QqSign.decodeEntities(track.optString("name").trim())
+            if (name.isEmpty()) return@withContext null
+
+            val artist = singerNames(track.optJSONArray("singer"))
+                .joinToString(" / ").ifEmpty { "未知" }
+            val albumObj = track.optJSONObject("album")
+            val albumMid = albumObj?.optString("mid", "") ?: ""
+            val albumName = QqSign.decodeEntities(albumObj?.optString("name") ?: "")
+            val cover = if (albumMid.isNotEmpty()) {
+                "https://y.qq.com/music/photo_new/T002R500x500M000$albumMid.jpg"
+            } else null
+
+            // 该接口 interval 为秒（桌面 qqLyrics.ts:270）
+            val durationMs = maxOf(0L, Math.round(track.optDouble("interval", 0.0)).toLong() * 1000L)
+            val numericId = toLong(track.opt("id"))?.takeIf { v -> v != 0L }
+
+            Music(
+                id = "qq_$mid",
+                title = name,
+                artist = artist,
+                coverUrl = cover,
+                duration = durationMs,
+                source = "QQMUSIC",
+                album = albumName.ifBlank { null },
+                qqMid = mid,
+                qqId = numericId,
+                vipOnly = false
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "songByMid failed: ${e.message}")
+            null
+        }
+    }
+
     // ============================== vkey 取流 ==============================
 
     /**

@@ -23,6 +23,7 @@ class AppPreferences(private val context: Context) {
         private val KEY_PLAY_MODE = stringPreferencesKey("play_mode")
         private val KEY_BILIBILI_COOKIE = stringPreferencesKey("bilibili_cookie")
         private val KEY_NETEASE_COOKIE = stringPreferencesKey("netease_cookie")
+        private val KEY_QQ_COOKIE = stringPreferencesKey("qq_cookie")
         private val KEY_SLEEP_TIMER_MILLIS = longPreferencesKey("sleep_timer_millis")
         private val KEY_SLEEP_TIMER_START = longPreferencesKey("sleep_timer_start")
         private val KEY_LAST_PLAYED_SONG_ID = stringPreferencesKey("last_played_song_id")
@@ -146,6 +147,24 @@ class AppPreferences(private val context: Context) {
     suspend fun setNeteaseUserId(id: Long) {
         context.dataStore.edit { prefs ->
             prefs[longPreferencesKey("netease_user_id")] = id
+        }
+    }
+
+    // ===== QQ Music =====
+    /** QQ 登录态 cookie 串（`uin=...; qm_keyst=...; tmeLoginType=2`），空串=未登录 */
+    val qqCookie: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_QQ_COOKIE] ?: ""
+    }
+
+    suspend fun setQqCookie(cookie: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_QQ_COOKIE] = cookie
+        }
+    }
+
+    suspend fun clearQqCookie() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(KEY_QQ_COOKIE)
         }
     }
 
@@ -682,6 +701,45 @@ class AppPreferences(private val context: Context) {
             list.remove(link)
             list.add(0, link)
             prefs[KEY_LINK_IMPORT_HISTORY] = list.take(20).joinToString("\n")
+        }
+    }
+
+    // ===== 酷狗登录态（仅追加新 key；对应桌面 kugouLogin.ts:1-135 / qqkugou.ts:185-494） =====
+    private val KEY_KUGOU_COOKIE = stringPreferencesKey("kugou_cookie")
+    private val KEY_KUGOU_TOKEN = stringPreferencesKey("kugou_token")
+    private val KEY_KUGOU_USER_ID = stringPreferencesKey("kugou_user_id")
+    private val KEY_KUGOU_VIP_TOKEN = stringPreferencesKey("kugou_vip_token")
+    /** 设备指纹 mid（桌面 getOrCreateKugouMid，登录 / 云歌单请求都带） */
+    private val KEY_KUGOU_MID = stringPreferencesKey("kugou_mid")
+
+    val kugouCookie: Flow<String> = context.dataStore.data.map { it[KEY_KUGOU_COOKIE] ?: "" }
+    val kugouToken: Flow<String> = context.dataStore.data.map { it[KEY_KUGOU_TOKEN] ?: "" }
+    val kugouUserId: Flow<String> = context.dataStore.data.map { it[KEY_KUGOU_USER_ID] ?: "" }
+    val kugouVipToken: Flow<String> = context.dataStore.data.map { it[KEY_KUGOU_VIP_TOKEN] ?: "" }
+    val kugouMid: Flow<String> = context.dataStore.data.map { it[KEY_KUGOU_MID] ?: "" }
+
+    /** 保存酷狗登录凭据（cookie 由 token/userid 派生，vipToken 可选） */
+    suspend fun setKugouCredentials(cookie: String, token: String, userId: String, vipToken: String?) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_KUGOU_COOKIE] = cookie
+            prefs[KEY_KUGOU_TOKEN] = token
+            prefs[KEY_KUGOU_USER_ID] = userId
+            if (!vipToken.isNullOrBlank()) prefs[KEY_KUGOU_VIP_TOKEN] = vipToken
+        }
+    }
+
+    /** 落 / 复用设备指纹 mid（空串时由调用方生成后写入） */
+    suspend fun setKugouMid(mid: String) {
+        context.dataStore.edit { prefs -> prefs[KEY_KUGOU_MID] = mid }
+    }
+
+    /** 退出酷狗登录：清空全部登录态 */
+    suspend fun clearKugou() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(KEY_KUGOU_COOKIE)
+            prefs.remove(KEY_KUGOU_TOKEN)
+            prefs.remove(KEY_KUGOU_USER_ID)
+            prefs.remove(KEY_KUGOU_VIP_TOKEN)
         }
     }
 }
