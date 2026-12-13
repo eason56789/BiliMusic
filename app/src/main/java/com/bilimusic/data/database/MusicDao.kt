@@ -203,4 +203,47 @@ interface MusicDao {
     // ===== Local Music =====
     @Query("SELECT * FROM music WHERE isLocal = 1 ORDER BY addedAt DESC")
     fun getLocalMusic(): Flow<List<Music>>
+
+    // ===== v7：多音源 / 歌词偏移 / 同步快照 =====
+
+    @Query("SELECT * FROM music WHERE source = :source ORDER BY addedAt DESC")
+    fun getMusicBySource(source: String): Flow<List<Music>>
+
+    @Query("UPDATE music SET url = :url WHERE id = :id")
+    suspend fun updateMusicUrl(id: String, url: String?)
+
+    @Query("UPDATE music SET keepMeta = :keepMeta, vipOnly = :vipOnly WHERE id = :id")
+    suspend fun updateMusicMetaFlags(id: String, keepMeta: Boolean, vipOnly: Boolean)
+
+    @Query("UPDATE music SET lyricChecked = :checked WHERE id = :id")
+    suspend fun updateLyricChecked(id: String, checked: Boolean)
+
+    @Query("SELECT * FROM playlist WHERE qqPlaylistId = :remoteId OR kugouPlaylistId = :remoteId OR qishuiPlaylistId = :remoteId OR neteasePlaylistId = :neteaseId LIMIT 1")
+    suspend fun findPlaylistByRemoteId(remoteId: String, neteaseId: Long = -1L): Playlist?
+
+    @Query("SELECT * FROM playlist WHERE hidden = 0 ORDER BY updatedAt DESC")
+    fun getVisiblePlaylists(): Flow<List<Playlist>>
+
+    @Query("UPDATE playlist SET syncedIds = :syncedIds, updatedAt = :updatedAt WHERE id = :playlistId")
+    suspend fun updatePlaylistSyncedIds(playlistId: String, syncedIds: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE playlist SET hidden = :hidden, updatedAt = :updatedAt WHERE id = :playlistId")
+    suspend fun setPlaylistHidden(playlistId: String, hidden: Boolean, updatedAt: Long = System.currentTimeMillis())
+
+    // ===== 每歌歌词偏移 =====
+    @Query("SELECT offsetMs FROM lyric_offset WHERE songId = :songId")
+    suspend fun getLyricOffset(songId: String): Long?
+
+    @Query("SELECT * FROM lyric_offset")
+    fun getAllLyricOffsets(): Flow<List<LyricOffset>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLyricOffset(offset: LyricOffset)
+
+    @Query("DELETE FROM lyric_offset WHERE songId = :songId")
+    suspend fun deleteLyricOffset(songId: String)
+
+    // ===== 已下载（按音源筛） =====
+    @Query("SELECT * FROM downloaded_song WHERE source = :source ORDER BY downloadedAt DESC")
+    fun getDownloadedSongsBySource(source: String): Flow<List<DownloadedSong>>
 }

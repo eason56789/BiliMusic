@@ -622,4 +622,66 @@ class AppPreferences(private val context: Context) {
             prefs[KEY_GRID_CARD_ALPHA] = alpha
         }
     }
+
+    // ===== v7 新增设置项（桌面端对齐） =====
+
+    // 音源开关：QQ / 酷狗（关闭后搜索页不展示对应 Tab）
+    private val KEY_SOURCE_QQ_ENABLED = booleanPreferencesKey("source_qq_enabled")
+    private val KEY_SOURCE_KUGOU_ENABLED = booleanPreferencesKey("source_kugou_enabled")
+    val sourceQqEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_SOURCE_QQ_ENABLED] ?: true }
+    val sourceKugouEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_SOURCE_KUGOU_ENABLED] ?: true }
+    suspend fun setSourceQqEnabled(enabled: Boolean) { context.dataStore.edit { it[KEY_SOURCE_QQ_ENABLED] = enabled } }
+    suspend fun setSourceKugouEnabled(enabled: Boolean) { context.dataStore.edit { it[KEY_SOURCE_KUGOU_ENABLED] = enabled } }
+
+    // 进度条高潮点
+    private val KEY_CHORUS_ENABLED = booleanPreferencesKey("chorus_enabled")
+    val chorusEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_CHORUS_ENABLED] ?: true }
+    suspend fun setChorusEnabled(enabled: Boolean) { context.dataStore.edit { it[KEY_CHORUS_ENABLED] = enabled } }
+
+    // 悬浮歌词增强：字号 / 透明度 / 是否锁定（锁定后不拦截触摸）/ 行数
+    private val KEY_FLOAT_LYRIC_FONT = floatPreferencesKey("float_lyric_font_sp")
+    private val KEY_FLOAT_LYRIC_ALPHA = floatPreferencesKey("float_lyric_alpha")
+    private val KEY_FLOAT_LYRIC_LOCKED = booleanPreferencesKey("float_lyric_locked")
+    private val KEY_FLOAT_LYRIC_LINES = intPreferencesKey("float_lyric_lines")
+    private val KEY_FLOAT_LYRIC_X = intPreferencesKey("float_lyric_x")
+    private val KEY_FLOAT_LYRIC_Y = intPreferencesKey("float_lyric_y")
+    val floatLyricFontSp: Flow<Float> = context.dataStore.data.map { it[KEY_FLOAT_LYRIC_FONT] ?: 18f }
+    val floatLyricAlpha: Flow<Float> = context.dataStore.data.map { it[KEY_FLOAT_LYRIC_ALPHA] ?: 1f }
+    val floatLyricLocked: Flow<Boolean> = context.dataStore.data.map { it[KEY_FLOAT_LYRIC_LOCKED] ?: false }
+    val floatLyricLines: Flow<Int> = context.dataStore.data.map { it[KEY_FLOAT_LYRIC_LINES] ?: 2 }
+    val floatLyricX: Flow<Int> = context.dataStore.data.map { it[KEY_FLOAT_LYRIC_X] ?: -1 }
+    val floatLyricY: Flow<Int> = context.dataStore.data.map { it[KEY_FLOAT_LYRIC_Y] ?: -1 }
+    suspend fun setFloatLyricFontSp(value: Float) { context.dataStore.edit { it[KEY_FLOAT_LYRIC_FONT] = value.coerceIn(12f, 34f) } }
+    suspend fun setFloatLyricAlpha(value: Float) { context.dataStore.edit { it[KEY_FLOAT_LYRIC_ALPHA] = value.coerceIn(0.2f, 1f) } }
+    suspend fun setFloatLyricLocked(value: Boolean) { context.dataStore.edit { it[KEY_FLOAT_LYRIC_LOCKED] = value } }
+    suspend fun setFloatLyricLines(value: Int) { context.dataStore.edit { it[KEY_FLOAT_LYRIC_LINES] = value.coerceIn(1, 3) } }
+    suspend fun setFloatLyricPosition(x: Int, y: Int) { context.dataStore.edit { it[KEY_FLOAT_LYRIC_X] = x; it[KEY_FLOAT_LYRIC_Y] = y } }
+
+    // 自动更新：启动时检查 / 上次检查时间 / 跳过版本
+    private val KEY_UPDATE_CHECK_ON_START = booleanPreferencesKey("update_check_on_start")
+    private val KEY_UPDATE_LAST_CHECK = longPreferencesKey("update_last_check")
+    private val KEY_UPDATE_SKIPPED_VERSION = stringPreferencesKey("update_skipped_version")
+    val updateCheckOnStart: Flow<Boolean> = context.dataStore.data.map { it[KEY_UPDATE_CHECK_ON_START] ?: true }
+    val updateLastCheck: Flow<Long> = context.dataStore.data.map { it[KEY_UPDATE_LAST_CHECK] ?: 0L }
+    val updateSkippedVersion: Flow<String> = context.dataStore.data.map { it[KEY_UPDATE_SKIPPED_VERSION] ?: "" }
+    suspend fun setUpdateCheckOnStart(enabled: Boolean) { context.dataStore.edit { it[KEY_UPDATE_CHECK_ON_START] = enabled } }
+    suspend fun setUpdateLastCheck(ts: Long) { context.dataStore.edit { it[KEY_UPDATE_LAST_CHECK] = ts } }
+    suspend fun setUpdateSkippedVersion(version: String) { context.dataStore.edit { it[KEY_UPDATE_SKIPPED_VERSION] = version } }
+
+    // 伪装图标（activity-alias 名称，空串=默认图标）
+    private val KEY_DISGUISE_ALIAS = stringPreferencesKey("disguise_alias")
+    val disguiseAlias: Flow<String> = context.dataStore.data.map { it[KEY_DISGUISE_ALIAS] ?: "" }
+    suspend fun setDisguiseAlias(alias: String) { context.dataStore.edit { it[KEY_DISGUISE_ALIAS] = alias } }
+
+    // 链接导入历史（最近 20 条，逗号分隔）
+    private val KEY_LINK_IMPORT_HISTORY = stringPreferencesKey("link_import_history")
+    val linkImportHistory: Flow<String> = context.dataStore.data.map { it[KEY_LINK_IMPORT_HISTORY] ?: "" }
+    suspend fun addLinkImportHistory(link: String) {
+        context.dataStore.edit { prefs ->
+            val list = (prefs[KEY_LINK_IMPORT_HISTORY] ?: "").split("\n".toRegex()).filter { it.isNotBlank() }.toMutableList()
+            list.remove(link)
+            list.add(0, link)
+            prefs[KEY_LINK_IMPORT_HISTORY] = list.take(20).joinToString("\n")
+        }
+    }
 }

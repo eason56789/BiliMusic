@@ -6,10 +6,30 @@ import androidx.room.PrimaryKey
 /**
  * 音乐来源
  */
-enum class MusicSource {
-    BILIBILI,
-    NETEASE,
-    LOCAL
+enum class MusicSource(val label: String) {
+    BILIBILI("哔哩哔哩"),
+    NETEASE("网易云"),
+    LOCAL("本地"),
+    QQMUSIC("QQ音乐"),
+    KUGOU("酷狗"),
+    QISHUI("汽水");
+
+    /** 网络音源（可在线搜索/取流），LOCAL 除外 */
+    val isRemote: Boolean get() = this != LOCAL
+
+    companion object {
+        fun fromKey(key: String?): MusicSource = when (key?.uppercase()) {
+            "NETEASE" -> NETEASE
+            "LOCAL" -> LOCAL
+            "QQMUSIC", "QQ" -> QQMUSIC
+            "KUGOU", "KG" -> KUGOU
+            "QISHUI", "QS" -> QISHUI
+            else -> BILIBILI
+        }
+
+        /** 迁移自桌面端的 6 源顺序，用于 UI 列表排序 */
+        val ordered: List<MusicSource> = listOf(BILIBILI, NETEASE, QQMUSIC, KUGOU, QISHUI, LOCAL)
+    }
 }
 
 /**
@@ -30,9 +50,23 @@ data class Music(
     val localPath: String? = null,
     val source: String = "BILIBILI",  // BILIBILI, NETEASE, LOCAL
     val neteaseId: Long = 0L,
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    // ===== v7 新增：对齐桌面端 Song 模型（多音源字段） =====
+    val album: String? = null,
+    val vipOnly: Boolean = false,
+    /** 换源后是否保留原曲的封面/标题/歌词（桌面 keepMeta） */
+    val keepMeta: Boolean = false,
+    val qqMid: String? = null,
+    val qqId: Long? = null,
+    val kugouHash: String? = null,
+    val kugouMixId: String? = null,
+    val kugouAlbumId: String? = null,
+    val qishuiId: String? = null,
+    val favCount: Int? = null,
+    /** 该曲目的逐字/逐行歌词是否已做过时间轴 sanity 校验（桌面 lyricSanity） */
+    val lyricChecked: Boolean = false
 ) {
-    val musicSource: MusicSource get() = try { MusicSource.valueOf(source) } catch (_: Exception) { MusicSource.BILIBILI }
+    val musicSource: MusicSource get() = MusicSource.fromKey(source)
 }
 
 /**
@@ -51,7 +85,21 @@ data class Playlist(
     val songCount: Int = 0,
     val favoriteFolderId: Long? = null,
     val favoriteFolderName: String? = null,
-    val neteasePlaylistId: Long? = null
+    val neteasePlaylistId: Long? = null,
+    // ===== v7 新增：多平台远端歌单与增量同步快照 =====
+    val qqPlaylistId: String? = null,
+    val kugouPlaylistId: String? = null,
+    val qishuiPlaylistId: String? = null,
+    /** 上次同步时远端曲目 id 快照（逗号分隔），增量同步基准（桌面 syncedIds） */
+    val syncedIds: String = "",
+    /** 网络导入来源平台标识，如 NETEASE / QQMUSIC / KUGOU */
+    val sourcePlatform: String? = null,
+    /** 远端歌单 id（跨平台统一存放，便于二次同步） */
+    val sourceId: String? = null,
+    /** 列表隐藏但不删除（桌面 hidden） */
+    val hidden: Boolean = false,
+    /** 是否为 B 站播放记录歌单 */
+    val biliHistory: Boolean = false
 )
 
 /**

@@ -14,9 +14,10 @@ import com.bilimusic.data.model.*
         SearchHistory::class,
         DownloadTask::class,
         RecentPlay::class,
-        DownloadedSong::class
+        DownloadedSong::class,
+        LyricOffset::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -34,6 +35,37 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // v6 -> v7：对齐桌面端数据模型
+        //  · music 增加多音源字段（album/vipOnly/keepMeta/qq/kugou/qishui 标识/favCount/lyricChecked）
+        //  · playlist 增加多平台远端歌单 id、增量同步快照 syncedIds、来源标记、隐藏标记
+        //  · 新增 lyric_offset 表（每首歌独立歌词偏移，桌面 lyricOffsets）
+        private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `music` ADD COLUMN `album` TEXT")
+                db.execSQL("ALTER TABLE `music` ADD COLUMN `vipOnly` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `music` ADD COLUMN `keepMeta` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `music` ADD COLUMN `qqMid` TEXT")
+                db.execSQL("ALTER TABLE `music` ADD COLUMN `qqId` INTEGER")
+                db.execSQL("ALTER TABLE `music` ADD COLUMN `kugouHash` TEXT")
+                db.execSQL("ALTER TABLE `music` ADD COLUMN `kugouMixId` TEXT")
+                db.execSQL("ALTER TABLE `music` ADD COLUMN `kugouAlbumId` TEXT")
+                db.execSQL("ALTER TABLE `music` ADD COLUMN `qishuiId` TEXT")
+                db.execSQL("ALTER TABLE `music` ADD COLUMN `favCount` INTEGER")
+                db.execSQL("ALTER TABLE `music` ADD COLUMN `lyricChecked` INTEGER NOT NULL DEFAULT 0")
+
+                db.execSQL("ALTER TABLE `playlist` ADD COLUMN `qqPlaylistId` TEXT")
+                db.execSQL("ALTER TABLE `playlist` ADD COLUMN `kugouPlaylistId` TEXT")
+                db.execSQL("ALTER TABLE `playlist` ADD COLUMN `qishuiPlaylistId` TEXT")
+                db.execSQL("ALTER TABLE `playlist` ADD COLUMN `syncedIds` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `playlist` ADD COLUMN `sourcePlatform` TEXT")
+                db.execSQL("ALTER TABLE `playlist` ADD COLUMN `sourceId` TEXT")
+                db.execSQL("ALTER TABLE `playlist` ADD COLUMN `hidden` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `playlist` ADD COLUMN `biliHistory` INTEGER NOT NULL DEFAULT 0")
+
+                db.execSQL("CREATE TABLE IF NOT EXISTS `lyric_offset` (`songId` TEXT NOT NULL, `offsetMs` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`songId`))")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -41,7 +73,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "bilimusic.db"
                 )
-                    .addMigrations(MIGRATION_5_6)
+                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
                     // 兜底：v1~v4 的旧库没有可用迁移路径时，直接重建（避免升级崩溃）。
                     // 仅影响极老版本升级，且比闪退可恢复；现代版本均走 MIGRATION_5_6。
                     .fallbackToDestructiveMigration()
