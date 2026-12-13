@@ -17,6 +17,10 @@ import com.bilimusic.data.model.*
 import com.bilimusic.data.preferences.AppPreferences
 import com.bilimusic.data.backup.BackupManager
 import com.bilimusic.data.repository.MusicRepository
+import com.bilimusic.data.update.ApkInstaller
+import com.bilimusic.data.update.UpdateCheckResult
+import com.bilimusic.data.update.UpdateChecker
+import com.bilimusic.data.disguise.DisguiseManager
 import com.bilimusic.player.MusicPlayer
 import com.bilimusic.ui.theme.AnimationConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,6 +28,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -111,7 +116,18 @@ data class SettingsUiState(
     // Backup
     val isBackingUp: Boolean = false,
     val isRestoring: Boolean = false,
-    val backupError: String? = null
+    val backupError: String? = null,
+    // ===== v7 新增：音源 / 播放与歌词 / 更新 / 伪装图标 =====
+    val sourceQqEnabled: Boolean = true,
+    val sourceKugouEnabled: Boolean = true,
+    val chorusEnabled: Boolean = true,
+    val floatLyricFontSp: Float = 18f,
+    val floatLyricAlpha: Float = 1f,
+    val floatLyricLocked: Boolean = false,
+    val floatLyricLines: Int = 2,
+    val updateCheckOnStart: Boolean = true,
+    val disguiseAlias: String = "",
+    val updateDialog: UpdateDialogUiState = UpdateDialogUiState()
 )
 
 @HiltViewModel
@@ -355,6 +371,37 @@ class SettingsViewModel @Inject constructor(
                 _uiState.update { it.copy(cacheCount = count) }
             }
         }
+        // 音源开关
+        viewModelScope.launch {
+            preferences.sourceQqEnabled.collect { v -> _uiState.update { it.copy(sourceQqEnabled = v) } }
+        }
+        viewModelScope.launch {
+            preferences.sourceKugouEnabled.collect { v -> _uiState.update { it.copy(sourceKugouEnabled = v) } }
+        }
+        // 高潮点
+        viewModelScope.launch {
+            preferences.chorusEnabled.collect { v -> _uiState.update { it.copy(chorusEnabled = v) } }
+        }
+        // 悬浮歌词增强
+        viewModelScope.launch {
+            preferences.floatLyricFontSp.collect { v -> _uiState.update { it.copy(floatLyricFontSp = v) } }
+        }
+        viewModelScope.launch {
+            preferences.floatLyricAlpha.collect { v -> _uiState.update { it.copy(floatLyricAlpha = v) } }
+        }
+        viewModelScope.launch {
+            preferences.floatLyricLocked.collect { v -> _uiState.update { it.copy(floatLyricLocked = v) } }
+        }
+        viewModelScope.launch {
+            preferences.floatLyricLines.collect { v -> _uiState.update { it.copy(floatLyricLines = v) } }
+        }
+        // 更新 / 伪装图标
+        viewModelScope.launch {
+            preferences.updateCheckOnStart.collect { v -> _uiState.update { it.copy(updateCheckOnStart = v) } }
+        }
+        viewModelScope.launch {
+            preferences.disguiseAlias.collect { v -> _uiState.update { it.copy(disguiseAlias = v) } }
+        }
         // NetEase account state
         viewModelScope.launch {
             preferences.neteaseCookie.collect { cookie ->
@@ -409,6 +456,17 @@ class SettingsViewModel @Inject constructor(
                     }
                 } else {
                     _uiState.update { it.copy(isTimerActive = false, sleepTimerRemaining = 0) }
+                }
+            }
+        }
+
+        // 启动时检查更新（若开启；距上次检查超过 24 小时才重新检查，无更新时不弹窗）
+        viewModelScope.launch {
+            val enabled = preferences.updateCheckOnStart.first()
+            if (enabled) {
+                val last = preferences.updateLastCheck.first()
+                if (System.currentTimeMillis() - last > 24 * 60 * 60 * 1000L) {
+                    checkUpdate(manual = false)
                 }
             }
         }
@@ -1161,5 +1219,121 @@ class SettingsViewModel @Inject constructor(
          }
      }
  }
+
+    // ===== 音源开关 =====
+    fun setSourceQqEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setSourceQqEnabled(enabled) }
+    }
+    fun setSourceKugouEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setSourceKugouEnabled(enabled) }
+    }
+
+    // ===== 播放与歌词 =====
+    fun setChorusEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setChorusEnabled(enabled) }
+    }
+    fun setFloatLyricFontSp(v: Float) {
+        viewModelScope.launch { preferences.setFloatLyricFontSp(v) }
+    }
+    fun setFloatLyricAlpha(v: Float) {
+        viewModelScope.launch { preferences.setFloatLyricAlpha(v) }
+    }
+    fun setFloatLyricLocked(v: Boolean) {
+        viewModelScope.launch { preferences.setFloatLyricLocked(v) }
+    }
+    fun setFloatLyricLines(v: Int) {
+        viewModelScope.launch { preferences.setFloatLyricLines(v) }
+    }
+
+    // ===== 更新 =====
+    fun setUpdateCheckOnStart(enabled: Boolean) {
+        viewModelScope.launch { preferences.setUpdateCheckOnStart(enabled) }
+    }
+
+    fun checkUpdate(manual: Boolean) {
+        viewModelScope.launch {
+            if (manual) {
+                _uiState.update { it.copy(updateDialog = UpdateDialogUiState(status = UpdateStatus.Checking)) }
+            }
+            val current = UpdateChecker.currentVersionName(context)
+            when (val result = UpdateChecker.checkUpdate(current)) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    val skipped = preferences.updateSkippedVersion.first()
+                    if (!manual && skipped == result.info.tagName) {
+                        // 已跳过该版本：静默不弹窗
+                    } else {
+                        _uiState.update {
+                            it.copy(updateDialog = UpdateDialogUiState(status = UpdateStatus.UpdateAvailable, info = result.info))
+                        }
+                    }
+                }
+                UpdateCheckResult.Latest -> {
+                    if (manual) {
+                        _uiState.update { it.copy(updateDialog = UpdateDialogUiState(status = UpdateStatus.Latest)) }
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    if (manual) {
+                        _uiState.update {
+                            it.copy(updateDialog = UpdateDialogUiState(status = UpdateStatus.Error, message = result.message))
+                        }
+                    }
+                }
+            }
+            preferences.setUpdateLastCheck(System.currentTimeMillis())
+        }
+    }
+
+    fun downloadUpdate() {
+        val info = _uiState.value.updateDialog.info ?: return
+        val apkUrl = info.apkUrl ?: return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(updateDialog = it.updateDialog.copy(downloading = true, downloadFailed = false, progress = 0))
+            }
+            val file = ApkInstaller.downloadApk(
+                context = context,
+                url = apkUrl,
+                fileName = info.apkName ?: "bilimusic-update.apk",
+                onProgress = { p ->
+                    _uiState.update { st -> st.copy(updateDialog = st.updateDialog.copy(progress = p)) }
+                }
+            )
+            if (file != null) {
+                if (ApkInstaller.canRequestPackageInstalls(context)) {
+                    ApkInstaller.installApk(context, file)
+                    _uiState.update { it.copy(updateDialog = it.updateDialog.copy(downloading = false)) }
+                } else {
+                    // Android 8+ 未授权未知来源：引导跳系统设置，不做静默安装
+                    _uiState.update { it.copy(updateDialog = it.updateDialog.copy(downloading = false)) }
+                    context.startActivity(ApkInstaller.requestInstallPermissionIntent(context))
+                }
+            } else {
+                _uiState.update {
+                    it.copy(updateDialog = it.updateDialog.copy(downloading = false, downloadFailed = true))
+                }
+            }
+        }
+    }
+
+    fun skipUpdateVersion() {
+        val tag = _uiState.value.updateDialog.info?.tagName ?: return
+        viewModelScope.launch {
+            preferences.setUpdateSkippedVersion(tag)
+            dismissUpdateDialog()
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.update { it.copy(updateDialog = UpdateDialogUiState()) }
+    }
+
+    // ===== 伪装图标 =====
+    fun setDisguise(alias: String) {
+        viewModelScope.launch {
+            DisguiseManager(context).applyDisguise(alias)
+            _uiState.update { it.copy(disguiseAlias = alias) }
+        }
+    }
 
 }

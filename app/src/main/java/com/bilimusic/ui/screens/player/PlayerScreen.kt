@@ -43,9 +43,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.ContentScale
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bilimusic.ui.components.BiliAsyncImage
-import com.bilimusic.ui.components.PixelProgressBar
 import com.bilimusic.data.model.PlayMode
 import com.bilimusic.data.model.ProgressBarStyle
+import com.bilimusic.data.model.SongChorus
 import com.bilimusic.ui.theme.expressiveDefaultEffects
 import com.bilimusic.ui.theme.expressiveDefaultSpatial
 import com.bilimusic.ui.theme.expressiveFastEffects
@@ -232,6 +232,14 @@ private fun PlayerContent(
     var showLyricOffsetSheet by remember { mutableStateOf(false) }
     var showCommentsSheet by remember { mutableStateOf(false) }
     var showPageSheet by remember { mutableStateOf(false) }
+    var showWikiSheet by remember { mutableStateOf(false) }
+
+    // 高潮点（副歌区间）：独立 VM，经 SourceRegistry 取数，失败静默降级为空
+    val chorusViewModel: ChorusViewModel = hiltViewModel()
+    val chorus by chorusViewModel.chorus.collectAsState()
+    LaunchedEffect(song.id) { chorusViewModel.attach(song) }
+    // 歌曲百科数据面（曲风/BPM/团队/相似曲/相关歌单/全网热度）
+    val wikiViewModel: SongWikiViewModel = hiltViewModel()
 
     // Import lyrics file picker
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -560,7 +568,8 @@ private fun PlayerContent(
                 inactiveColor = MaterialTheme.colorScheme.surfaceVariant,
                 isDragging = isDragging,
                 onDraggingChange = { isDragging = it },
-                onSeek = onSeek
+                onSeek = onSeek,
+                chorus = chorus
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -742,6 +751,7 @@ private fun PlayerContent(
                                 }
                                 HorizontalDivider()
                                 ListItem(headlineContent = { Text("歌曲详情") }, supportingContent = if (uiState.showMenuSubtitle) {{ Text("查看歌手、专辑、曲风等信息") }} else null, leadingContent = { Icon(Icons.Outlined.Info, contentDescription = null) }, modifier = Modifier.clickable { showMoreMenu = false; showSongDetailDialog = true })
+                                ListItem(headlineContent = { Text("歌曲百科") }, supportingContent = if (uiState.showMenuSubtitle) {{ Text("曲风/BPM/创作团队/相似歌曲/全网热度") }} else null, leadingContent = { Icon(Icons.AutoMirrored.Filled.Article, contentDescription = null) }, modifier = Modifier.clickable { showMoreMenu = false; showWikiSheet = true })
                                 ListItem(headlineContent = { Text("歌词编辑") }, supportingContent = if (uiState.showMenuSubtitle) {{ Text("修改当前歌词内容") }} else null, leadingContent = { Icon(Icons.Outlined.Edit, contentDescription = null) }, modifier = Modifier.clickable { showMoreMenu = false; showLyricEditDialog = true })
                                 ListItem(headlineContent = { Text("更换歌词") }, supportingContent = if (uiState.showMenuSubtitle) {{ Text("从网易云搜索并替换歌词") }} else null, leadingContent = { Icon(Icons.Outlined.Lyrics, contentDescription = null) }, modifier = Modifier.clickable { showMoreMenu = false; showLyricSearchSheet = true })
                                 ListItem(headlineContent = { Text("歌词偏移") }, supportingContent = if (uiState.showMenuSubtitle) {{ Text("调整歌词与音乐的时间对齐（${formatOffset(uiState.lyricOffsetMs)}）") }} else null, leadingContent = { Icon(Icons.Outlined.Schedule, contentDescription = null) }, modifier = Modifier.clickable { showMoreMenu = false; showLyricOffsetSheet = true })
@@ -808,6 +818,26 @@ private fun PlayerContent(
                 CommentsSheet(
                     song = uiState.currentSong,
                     onDismiss = { showCommentsSheet = false }
+                )
+            }
+
+            if (showWikiSheet) {
+                SongWikiSheet(
+                    song = song,
+                    viewModel = wikiViewModel,
+                    onPlaySong = { target ->
+                        showWikiSheet = false
+                        musicPlayer?.playSong(target, listOf(target))
+                    },
+                    onOpenPlaylist = { summary ->
+                        showWikiSheet = false
+                        android.widget.Toast.makeText(
+                            context,
+                            "远端歌单「${summary.name}」打开入口待接入",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onDismiss = { showWikiSheet = false }
                 )
             }
 
@@ -969,7 +999,7 @@ private fun PlayerContent(
  *
  * 在组件内部窄范围收集播放位置流（播放器 250ms 轮询），位置更新时只重组本区块，
  * 避免整棵播放器 UI（全屏模糊背景/封面/控件）以 4Hz 频率重组导致动画卡顿。
- * 拖动进度条时暂停插值动画（snap 跟随手指）。
+ * 高潮段高亮由 [ChorusProgressBar] 按 [SongChorus] 区间绘制；无高潮点时退化为普通进度条。
  */
 @Composable
 private fun PlaybackProgressSection(
@@ -980,25 +1010,17 @@ private fun PlaybackProgressSection(
     inactiveColor: Color,
     isDragging: Boolean,
     onDraggingChange: (Boolean) -> Unit,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    chorus: SongChorus? = null
 ) {
     val currentPosition by positionFlow.collectAsState()
-    val progress = if (duration > 0) {
-        (currentPosition.toFloat() / duration).coerceIn(0f, 1f)
-    } else 0f
-    // 进度条动画：target 稳定后 animateFloatAsState 自动停止，不会持续空转。
-    // Expressive：非拖动状态用 motionScheme 弹性规格；拖动时 snap 跟随手指。
-    val animatedProgress by animateFloatAsState(
-        targetValue = progress,
-        animationSpec = if (isDragging) snap() else expressiveFastEffects(),
-        label = "progress_anim"
-    )
 
-    PixelProgressBar(
-        progress = if (isDragging) progress else animatedProgress,
-        onProgressChange = { onDraggingChange(true); onSeek((it * duration).toLong()) },
-        onProgressChangeFinished = { onDraggingChange(false) },
-        style = progressBarStyle,
+    ChorusProgressBar(
+        position = currentPosition,
+        duration = duration,
+        onSeekChange = { onDraggingChange(true); onSeek(it) },
+        onSeekChangeFinished = { onDraggingChange(false) },
+        chorus = chorus,
         activeColor = activeColor,
         inactiveColor = inactiveColor,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)

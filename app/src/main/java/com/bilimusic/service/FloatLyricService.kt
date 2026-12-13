@@ -17,6 +17,12 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import com.bilimusic.R
+import com.bilimusic.data.preferences.AppPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class FloatLyricService : Service() {
 
@@ -30,13 +36,18 @@ class FloatLyricService : Service() {
         private var titleView: TextView? = null
         private var frameView: LinearLayout? = null
         // 当前句字号（sp）与下标
-        private var currentFontSize = 16f
+        private var currentFontSize = 18f
         private var currentLyricIndex = 0
         // 控制面板窗口
         private var controlView: View? = null
         private var controlLp: WindowManager.LayoutParams? = null
         // 最近一次歌词行文本，用于字号/尺寸变化时重建
         private var lastLines: List<String> = emptyList()
+
+        // 悬浮歌词增强：透明度 / 是否锁定（锁定后穿透不拦截触摸）/ 显示行数
+        private var currentAlpha = 1f
+        private var currentLocked = false
+        private var currentLinesLimit = 2
 
         fun launch(context: Context) {
             context.startService(Intent(context, FloatLyricService::class.java))
@@ -62,11 +73,14 @@ class FloatLyricService : Service() {
             }
         }
 
-        // 静态重建歌词：不带动画，直接显示
+        // 静态重建歌词：按当前配置的行数窗口截取当前句附近的歌词
         private fun rebuildStatic(frame: LinearLayout, lines: List<String>, current: Int) {
             frame.removeAllViews()
-            lines.forEachIndexed { i, text ->
-                addRow(frame, text, i == current)
+            val limit = currentLinesLimit.coerceIn(1, 3)
+            val from = (current - (limit - 1)).coerceAtLeast(0)
+            val to = minOf(lines.size, from + limit)
+            for (i in from until to) {
+                addRow(frame, lines[i], i == current)
             }
         }
 
@@ -81,7 +95,7 @@ class FloatLyricService : Service() {
             frame.addView(tv)
         }
 
-        // 重建歌词以应用新字号
+        // 重建歌词以应用新字号 / 行数
         private fun rebuildLyrics() {
             val frame = frameView ?: return
             if (lastLines.isNotEmpty()) {
@@ -93,15 +107,59 @@ class FloatLyricService : Service() {
             (value * context.resources.displayMetrics.density).toInt()
     }
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private lateinit var prefs: AppPreferences
     private lateinit var wm: WindowManager
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         handler = Handler(Looper.getMainLooper())
+        prefs = AppPreferences(this)
         if (lpHolder == null) showOverlay()
+        observePreferences()
         isRunning = true
         return START_STICKY
+    }
+
+    private fun observePreferences() {
+        scope.launch {
+            prefs.floatLyricFontSp.collect { v ->
+                currentFontSize = v
+                rebuildLyrics()
+            }
+        }
+        scope.launch {
+            prefs.floatLyricAlpha.collect { v ->
+                currentAlpha = v
+                applyAlpha()
+            }
+        }
+        scope.launch {
+            prefs.floatLyricLocked.collect { v ->
+                currentLocked = v
+                applyLockFlags()
+            }
+        }
+        scope.launch {
+            prefs.floatLyricLines.collect { v ->
+                currentLinesLimit = v
+                rebuildLyrics()
+            }
+        }
+        // 位置记忆：读取保存的坐标并应用到窗口（拖动结束后回写的坐标与当前位置一致）
+        scope.launch {
+            kotlinx.coroutines.flow.combine(prefs.floatLyricX, prefs.floatLyricY) { x, y -> x to y }
+                .collect { (x, y) ->
+                    val lp = lpHolder ?: return@collect
+                    val view = mainView ?: return@collect
+                    if (x != -1 && y != -1) {
+                        lp.x = x
+                        lp.y = y
+                        runCatching { wm.updateViewLayout(view, lp) }
+                    }
+                }
+        }
     }
 
     private fun showOverlay() {
@@ -165,15 +223,43 @@ class FloatLyricService : Service() {
                     }
                     true
                 }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    // 拖动结束后持久化位置，重启后恢复
+                    if (dragging) {
+                        scope.launch { prefs.setFloatLyricPosition(lp.x, lp.y) }
+                    }
+                    true
+                }
                 else -> true
             }
         }
 
         wm.addView(view, lp)
+        applyAlpha()
+        applyLockFlags()
         isRunning = true
         handler?.postDelayed({
             hint.visibility = View.GONE
         }, 3000)
+    }
+
+    // 背景透明度：只作用于悬浮窗背景，文字保持不透明
+    private fun applyAlpha() {
+        val v = mainView ?: return
+        v.background?.alpha = (currentAlpha.coerceIn(0.2f, 1f) * 255).toInt()
+    }
+
+    // 锁定后加 FLAG_NOT_TOUCHABLE，窗口穿透不拦截触摸；解锁后恢复可交互
+    private fun applyLockFlags() {
+        val view = mainView ?: return
+        val lp = lpHolder ?: return
+        val notTouchable = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        lp.flags = if (currentLocked) {
+            lp.flags or notTouchable
+        } else {
+            lp.flags and notTouchable.inv()
+        }
+        runCatching { wm.updateViewLayout(view, lp) }
     }
 
     // 打开控制面板
@@ -261,6 +347,7 @@ class FloatLyricService : Service() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         isRunning = false
         closeControlPanel()
         mainView?.let { runCatching { wm.removeView(it) } }

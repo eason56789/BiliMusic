@@ -277,4 +277,9 @@
 
     <!-- Widget -->
     <string name="widget_description">音乐播放控制</string>
+
+    <!-- Disguise icons -->
+    <string name="disguise_calculator_label">计算器</string>
+    <string name="disguise_notebook_label">记事本</string>
+    <string name="disguise_weather_label">天气</string>
 </resources>

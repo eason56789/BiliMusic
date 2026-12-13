@@ -17,6 +17,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddLink
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -32,8 +35,11 @@ import com.bilimusic.player.MusicPlayer
 import com.bilimusic.ui.components.LocalIsBackgroundActive
 import com.bilimusic.ui.components.MiniPlayerBar
 import com.bilimusic.ui.navigation.Screen
+import com.bilimusic.ui.screens.charts.ChartsScreen
 import com.bilimusic.ui.screens.downloads.DownloadsScreen
+import com.bilimusic.ui.screens.favorites.FavoritesScreen
 import com.bilimusic.ui.screens.firstlaunch.FirstLaunchScreen
+import com.bilimusic.ui.screens.linkimport.LinkImportSheet
 
 import com.bilimusic.ui.screens.player.PlayerScreen
 import com.bilimusic.ui.screens.player.PlayerViewModel
@@ -215,6 +221,9 @@ class MainActivity : ComponentActivity() {
 fun MainScreen(musicPlayer: MusicPlayer) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showPlayer by remember { mutableStateOf(false) }
+    // 桌面端「我的收藏 / 导入分享链接」在手机端以覆盖层承载（仓库无 NavHost，沿用 showPlayer 的覆盖层做法）
+    var showFavorites by remember { mutableStateOf(false) }
+    var showLinkImport by remember { mutableStateOf(false) }
 
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val settingsViewModel: SettingsViewModel = hiltViewModel()
@@ -340,9 +349,13 @@ fun MainScreen(musicPlayer: MusicPlayer) {
                     ) { tab ->
                         when (tab) {
                             0 -> SearchScreen(musicPlayer = musicPlayer)
-                            1 -> PlaylistScreen()
-                            2 -> DownloadsScreen()
-                            3 -> SettingsScreen(viewModel = settingsViewModel)
+                            1 -> ChartsScreen(
+                                onPlaySong = { song -> musicPlayer.playSong(song, listOf(song)) },
+                                onPlayAll = { songs -> if (songs.isNotEmpty()) musicPlayer.playSongList(songs, 0) }
+                            )
+                            2 -> PlaylistScreen()
+                            3 -> DownloadsScreen()
+                            4 -> SettingsScreen(viewModel = settingsViewModel)
                 }
             }
             }
@@ -397,6 +410,80 @@ fun MainScreen(musicPlayer: MusicPlayer) {
                         }
                     }
                 }
+
+        // 歌单页右下角的两个入口（我的收藏 / 导入分享链接），对齐桌面端侧栏入口
+        AnimatedVisibility(
+            visible = !showPlayer && selectedTab == 2 && !showFavorites && !showLinkImport,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = androidx.compose.ui.Alignment.BottomEnd
+            ) {
+                Column(
+                    modifier = Modifier.padding(end = 16.dp, bottom = 96.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.End
+                ) {
+                    SmallFloatingActionButton(
+                        onClick = { showFavorites = true },
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Favorite,
+                            contentDescription = "我的收藏"
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    SmallFloatingActionButton(
+                        onClick = { showLinkImport = true },
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AddLink,
+                            contentDescription = "导入分享链接"
+                        )
+                    }
+                }
+            }
+        }
+
+        // 我的收藏覆盖层
+        if (showFavorites) {
+            BackHandler { showFavorites = false }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
+                FavoritesScreen(
+                    onPlaySong = { song -> musicPlayer.playSong(song, listOf(song)) },
+                    onPlayAll = { songs ->
+                        if (songs.isNotEmpty()) {
+                            musicPlayer.playSongList(songs, 0)
+                            showFavorites = false
+                        }
+                    },
+                    onRemoveFavorite = {},
+                    onOpenPlaylist = {
+                        showFavorites = false
+                        selectedTab = 2
+                    }
+                )
+            }
+        }
+
+        // 导入分享链接覆盖层（面板内自带 BackHandler 与状态机）
+        if (showLinkImport) {
+            LinkImportSheet(
+                onDismiss = { showLinkImport = false },
+                onImported = {
+                    showLinkImport = false
+                    selectedTab = 2
+                }
+            )
+        }
 
         // Full screen player overlay (on top of EVERYTHING)
         AnimatedVisibility(

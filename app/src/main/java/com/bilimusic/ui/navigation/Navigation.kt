@@ -18,6 +18,13 @@ sealed class Screen(
         unselectedIcon = Icons.Outlined.Search
     )
 
+    data object Charts : Screen(
+        route = "charts",
+        title = "榜单",
+        selectedIcon = Icons.Filled.Leaderboard,
+        unselectedIcon = Icons.Outlined.Leaderboard
+    )
+
     data object Playlists : Screen(
         route = "playlists",
         title = "歌单",
@@ -40,6 +47,7 @@ sealed class Screen(
     )
 
     companion object {
-        val items = listOf(Search, Playlists, Downloads, Settings)
+        /** 底部导航顺序：搜索 / 榜单 / 歌单 / 下载 / 设置（对齐桌面端顶部入口的高频顺序） */
+        val items = listOf(Search, Charts, Playlists, Downloads, Settings)
     }
 }

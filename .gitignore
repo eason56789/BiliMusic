@@ -27,3 +27,6 @@ __pycache__/
 *.apk
 *.aab
 *.zip
+
+# 本地编译验证日志
+.build-logs/

@@ -40,6 +40,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.viewinterop.AndroidView
 import com.bilimusic.data.api.netease.NeteaseApiClient
 import com.bilimusic.data.api.netease.NeteaseSongParser
+import com.bilimusic.data.disguise.DisguiseIds
 import com.bilimusic.data.model.*
 import com.bilimusic.ui.theme.AnimationConfig
 import com.bilimusic.ui.theme.bounceGentle
@@ -118,7 +119,7 @@ fun SettingsScreen(
             SettingsCategory.SEARCH -> SearchPage(uiState = uiState, viewModel = viewModel, onBack = { selectedCategory = null })
             SettingsCategory.SLEEP_TIMER -> SleepTimerPage(uiState = uiState, viewModel = viewModel, onBack = { selectedCategory = null })
             SettingsCategory.BACKUP -> BackupRestorePage(uiState = uiState, viewModel = viewModel, onBack = { selectedCategory = null })
-            SettingsCategory.ABOUT -> AboutPage(onBack = { selectedCategory = null })
+            SettingsCategory.ABOUT -> AboutPage(uiState = uiState, viewModel = viewModel, onBack = { selectedCategory = null })
         }
     }
 }
@@ -189,6 +190,11 @@ private fun PersonalizationPage(uiState: SettingsUiState, viewModel: SettingsVie
             Text("个性化", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
         }
         LazyColumn(Modifier.weight(1f)) {
+            // 音源
+            item { SettingsGroupHeader("音源") }
+            item { SettingsSwitchItem(icon = Icons.Outlined.Headphones, title = "QQ 音乐", subtitle = "关闭后搜索页不展示 QQ 音源", checked = uiState.sourceQqEnabled, onCheckedChange = { viewModel.setSourceQqEnabled(it) }) }
+            item { SettingsSwitchItem(icon = Icons.Outlined.MusicNote, title = "酷狗音乐", subtitle = "关闭后搜索页不展示酷狗音源", checked = uiState.sourceKugouEnabled, onCheckedChange = { viewModel.setSourceKugouEnabled(it) }) }
+
             // 播放设置
             item { SettingsGroupHeader("播放设置") }
             item { SettingsSliderItem(icon = Icons.Outlined.BlurOn, title = "播放器背景模糊程度", subtitle = "${uiState.blurDegree.toInt()}%", value = uiState.blurDegree / 100f, onValueChange = { viewModel.setBlurDegree(it * 100f) }) }
@@ -203,6 +209,14 @@ private fun PersonalizationPage(uiState: SettingsUiState, viewModel: SettingsVie
                 item { SettingsSliderItem(icon = Icons.Outlined.Opacity, title = "迷你播放器透明度", subtitle = "${(uiState.miniPlayerAlpha * 100).toInt()}%", value = uiState.miniPlayerAlpha, onValueChange = { viewModel.setMiniPlayerAlpha(it) }) }
             }
             item { SettingsSwitchItem(icon = Icons.Outlined.TextSnippet, title = "菜单选项说明文字", subtitle = "显示/隐藏播放器更多菜单中的说明", checked = uiState.showMenuSubtitle, onCheckedChange = { viewModel.setShowMenuSubtitle(it) }) }
+
+            // 播放与歌词（高潮点 + 悬浮歌词增强）
+            item { SettingsGroupHeader("播放与歌词") }
+            item { SettingsSwitchItem(icon = Icons.Outlined.GraphicEq, title = "进度条高潮点", subtitle = "在进度条上标记歌曲高潮段落", checked = uiState.chorusEnabled, onCheckedChange = { viewModel.setChorusEnabled(it) }) }
+            item { SettingsSliderItem(icon = Icons.Outlined.TextFields, title = "悬浮歌词字号", subtitle = "${uiState.floatLyricFontSp.toInt()}sp", value = uiState.floatLyricFontSp, valueRange = 12f..34f, onValueChange = { viewModel.setFloatLyricFontSp(it) }) }
+            item { SettingsSliderItem(icon = Icons.Outlined.Opacity, title = "悬浮歌词背景透明度", subtitle = "${(uiState.floatLyricAlpha * 100).toInt()}%", value = uiState.floatLyricAlpha, valueRange = 0.2f..1f, onValueChange = { viewModel.setFloatLyricAlpha(it) }) }
+            item { SettingsItem(icon = Icons.Outlined.ViewColumn, title = "悬浮歌词行数", subtitle = "${uiState.floatLyricLines} 行（点击切换）", onClick = { viewModel.setFloatLyricLines(when (uiState.floatLyricLines) { 1 -> 2; 2 -> 3; else -> 1 }) }) }
+            item { SettingsSwitchItem(icon = Icons.Outlined.Lock, title = "锁定悬浮歌词", subtitle = "锁定后窗口穿透，不拦截触摸操作", checked = uiState.floatLyricLocked, onCheckedChange = { viewModel.setFloatLyricLocked(it) }) }
 
             // 歌词设置
             item { SettingsGroupHeader("歌词设置") }
@@ -595,7 +609,7 @@ private fun SleepTimerPage(uiState: SettingsUiState, viewModel: SettingsViewMode
 
 // ===== 关于 =====
 @Composable
-private fun AboutPage(onBack: () -> Unit) {
+private fun AboutPage(uiState: SettingsUiState, viewModel: SettingsViewModel, onBack: () -> Unit) {
     var showAboutDialog by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -607,9 +621,41 @@ private fun AboutPage(onBack: () -> Unit) {
         LazyColumn(Modifier.weight(1f)) {
             item { SettingsGroupHeader("关于") }
             item { SettingsItem(icon = Icons.Outlined.Info, title = "关于 BiliMusic", subtitle = "v2.0.0", onClick = { showAboutDialog = true }) }
+
+            // 更新
+            item { SettingsGroupHeader("更新") }
+            item { SettingsSwitchItem(icon = Icons.Outlined.Update, title = "启动时检查更新", subtitle = "启动应用后自动检查新版本", checked = uiState.updateCheckOnStart, onCheckedChange = { viewModel.setUpdateCheckOnStart(it) }) }
+            item { SettingsItem(icon = Icons.Outlined.Refresh, title = "立即检查更新", subtitle = "检查 GitHub 上的最新版本", onClick = { viewModel.checkUpdate(manual = true) }) }
+
+            // 伪装图标
+            item { SettingsGroupHeader("伪装图标") }
+            val disguiseOptions = listOf(
+                DisguiseIds.DEFAULT to "默认图标",
+                DisguiseIds.CALCULATOR to "计算器",
+                DisguiseIds.NOTEBOOK to "记事本",
+                DisguiseIds.WEATHER to "天气"
+            )
+            disguiseOptions.forEach { (id, label) ->
+                item {
+                    SettingsItem(
+                        icon = Icons.Outlined.Apps,
+                        title = label,
+                        subtitle = if (uiState.disguiseAlias == id) "当前使用（切换后可能需重启桌面图标）" else null,
+                        onClick = { viewModel.setDisguise(id) }
+                    )
+                }
+            }
             item { Spacer(Modifier.height(32.dp)) }
         }
     }
+
+    UpdateDialog(
+        state = uiState.updateDialog,
+        onDismiss = { viewModel.dismissUpdateDialog() },
+        onRetry = { viewModel.checkUpdate(manual = true) },
+        onSkip = { viewModel.skipUpdateVersion() },
+        onInstall = { viewModel.downloadUpdate() }
+    )
 
     if (showAboutDialog) {
         AlertDialog(
