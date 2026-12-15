@@ -429,12 +429,16 @@ internal fun LyricsView(
             // Smooth scale animation for active/inactive lines (from NeriPlayer)
             // 当前句整体用「当前句放大」(lyricScaleCurrent)，附近句用「附近句放大」
             // Expressive：缩放走 motionScheme 弹性规格（快速空间 spring），切句更有生命感
+            // 未亮(非当前)行的目标比例统一由 lyricScaleInactive 兜底:
+            // 附近句用 lyricScaleNear 过渡,再远的两档按 lyricScaleInactive 递减排布,
+            // 否则「未亮放大」这个设置项在 distance>=3 时完全不起作用(旧实现写死 0.90/0.85)。
+            val inactiveScale = lyricScaleInactive.coerceIn(0.5f, 1.5f)
             val targetScale = if (isCurrent) lyricScaleCurrent else {
                 when {
                     distance <= 1 -> lyricScaleNear
                     distance <= 2 -> (lyricScaleNear * 0.95f).coerceAtMost(lyricScaleNear)
-                    distance <= 3 -> 0.90f
-                    else -> 0.85f
+                    distance <= 3 -> (inactiveScale * 1.02f).coerceAtMost(lyricScaleNear)
+                    else -> inactiveScale
                 }
             }
             val animScale by animateFloatAsState(
