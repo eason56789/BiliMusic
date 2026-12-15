@@ -1,4 +1,6 @@
 import { createRoot } from 'react-dom/client'
+// Tailwind 层必须在样式组件之前加载:lumiere/hanabi/sonnet/machi 的布局全靠 utility class
+import './host/tailwind.css'
 import { FoliaHost } from './host/FoliaHost'
 
 function mount(): void {

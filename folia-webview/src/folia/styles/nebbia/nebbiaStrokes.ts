@@ -11,9 +11,29 @@ const STROKES_URL = `${(import.meta as unknown as { env?: { BASE_URL?: string } 
 let loading: Promise<NebbiaStrokeData | null> | null = null;
 let loaded: NebbiaStrokeData | null = null;
 
+/**
+ * WebView 侧适配：Android 以 `file:///android_asset/folia/index.html` 加载时，
+ * 页面 origin 是 opaque(null)，任何 fetch 都会被 CORS 直接拦掉并在控制台留红字
+ * （"Cross origin requests are only supported for protocol schemes..."）。
+ * 而 nebbia-strokes.json 是可选数据（读不到就退回字体骨架追踪），所以这里在
+ * file: 协议下直接跳过请求，当作「没有笔顺数据」，不留控制台报错。
+ */
+const canFetchAssets = (): boolean => {
+    try {
+        return typeof location !== 'undefined' && location.protocol !== 'file:';
+    } catch {
+        return false;
+    }
+};
+
 /** 读笔顺数据，只读一次；失败不重试，整个会话都用骨架。 */
 export const loadNebbiaStrokes = (): Promise<NebbiaStrokeData | null> => {
     if (!loading) {
+        if (!canFetchAssets()) {
+            loaded = null;
+            loading = Promise.resolve(null);
+            return loading;
+        }
         loading = fetch(STROKES_URL)
             .then(response => (response.ok ? response.json() as Promise<NebbiaStrokeData> : null))
             .catch(() => null)

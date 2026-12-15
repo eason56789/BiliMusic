@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath, URL } from 'node:url'
 import fs from 'node:fs'
 
@@ -32,7 +33,7 @@ const classicScript: Plugin = {
  * 因此 base 必须用相对路径 './',资源 URL 不能带绝对根路径。
  */
 export default defineConfig({
-  plugins: [react(), classicScript],
+  plugins: [react(), tailwindcss(), classicScript],
   base: './',
   resolve: {
     alias: {

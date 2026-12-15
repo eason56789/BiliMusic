@@ -33,3 +33,8 @@ __pycache__/
 
 # folia-webview 前端依赖(node_modules 不入库;构建产物在 app/src/main/assets/folia)
 folia-webview/node_modules/
+
+# folia 冒烟截图与临时产物
+folia-webview/shots/
+folia-webview/shots-*/
+.build-logs/

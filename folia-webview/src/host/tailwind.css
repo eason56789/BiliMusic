@@ -1,0 +1,16 @@
+/*
+ * folia 的 Tailwind 层(与桌面 bilimusic-desktop/src/renderer/src/folia.css 一致)
+ *
+ * 只引 theme + utilities,**不引 preflight(全局 reset)**:reset 会把 React 宿主与样式
+ * 内部的既有 inline 样式打乱,而 lumiere/hanabi/sonnet/machi 四款桌面舞台完全依赖
+ * utility class(absolute inset-0 / flex / z-10 ...)做布局,缺了 utilities 它们只能
+ * 退化成文档流,画布高度会塌成内容高度。
+ */
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* 显式声明扫描范围:样式源码在 src/folia 与 src/jizura 下,宿主在 src/host 下 */
+@source '../folia';
+@source '../jizura';
+@source '../host';
+@source '../main.tsx';

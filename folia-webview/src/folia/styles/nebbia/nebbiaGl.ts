@@ -1,5 +1,8 @@
 import { FOG_DIV, NEBBIA_FIXED } from './nebbiaConstants';
-import raindropSpriteUrl from './nebbiaRaindrop.png';
+// WebView 适配:file:// 源下 <img> 加载 assets 里的 PNG 会被判为跨域,
+// texImage2D 上传时抛 SecurityError(画布被污染)。改成 ?inline 让 Vite 把
+// 这张小雨滴贴图打成 base64 data URL(同源,不污染画布)。
+import raindropSpriteUrl from './nebbiaRaindrop.png?inline';
 import { BLD_FILL_UNIFORMS, NebbiaBuildingCache, type NebbiaBuildingState } from './nebbiaBuildingCache';
 import { NebbiaFogGl } from './nebbiaFogGl';
 import { NebbiaNoiseTex } from './nebbiaNoiseTex';
