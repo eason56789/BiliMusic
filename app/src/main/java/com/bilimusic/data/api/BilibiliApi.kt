@@ -292,7 +292,22 @@ data class LyricLine(
     val timeMs: Long,
     val text: String,
     // 逐字绝对起始时间戳(ms)，与 text 的可见字符一一对应；空表示无逐字数据
-    val wordTimes: List<Long> = emptyList()
+    val wordTimes: List<Long> = emptyList(),
+    // 逐字/逐词分段（带起止时间）：词级歌词（QQ QRC / 网易 YRC）直接给真实分段，
+    // 只有字符级时间戳的来源（B站 AI 字幕）由 FoliaWebView 合成逐字分段。
+    val words: List<LyricWord> = emptyList()
+)
+
+/**
+ * 一个歌词分段的起止时间（绝对时间轴，ms）。
+ *
+ * 与 wordTimes 的区别：wordTimes 只给「起点」，是逐字时间戳数组（靠下一个字符的起点
+ * 反推终止）；words 是分段对象，能表达「整词」以及每个词的真实持续时间。
+ */
+data class LyricWord(
+    val text: String,
+    val timeMs: Long,
+    val endMs: Long = 0L
 )
 
 // ===== Bilibili Comment Response Models =====

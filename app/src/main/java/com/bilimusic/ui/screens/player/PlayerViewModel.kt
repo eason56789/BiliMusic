@@ -50,6 +50,9 @@ data class PlayerUiState(
     val lyricOffsetX: Float = 0f,
     val lyricOffsetY: Float = -120f,
     val lyricOffsetMs: Int = 0,
+    // jizura(印刷分镜)舞台的情绪 / 风格,与桌面 pvJizuraMood / pvJizuraStyle 对应
+    val jizuraMood: String = "auto",
+    val jizuraStyle: String = "auto",
     val lyricAlphaCurrent: Float = 1f,
     val lyricAlphaInactive: Float = 0.30f,
     val lyricKaraokeEnabled: Boolean = true,
@@ -280,6 +283,16 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             preferences.lyricOffsetMs.collect { v ->
                 _uiState.update { it.copy(lyricOffsetMs = v) }
+            }
+        }
+        viewModelScope.launch {
+            preferences.jizuraMood.collect { v ->
+                _uiState.update { it.copy(jizuraMood = v) }
+            }
+        }
+        viewModelScope.launch {
+            preferences.jizuraStyle.collect { v ->
+                _uiState.update { it.copy(jizuraStyle = v) }
             }
         }
         viewModelScope.launch {
@@ -557,6 +570,14 @@ class PlayerViewModel @Inject constructor(
     }
     fun setLyricOffsetMs(offsetMs: Int) {
         viewModelScope.launch { preferences.setLyricOffsetMs(offsetMs.coerceIn(-10000, 10000)) }
+    }
+    /** jizura 情绪:切换即落库,WebView 侧 setJizura 即时重排 */
+    fun setJizuraMood(mood: String) {
+        viewModelScope.launch { preferences.setJizuraMood(mood) }
+    }
+    /** jizura 风格:切换即落库,WebView 侧 setJizura 即时重排 */
+    fun setJizuraStyle(style: String) {
+        viewModelScope.launch { preferences.setJizuraStyle(style) }
     }
     fun setLyricKaraokeEnabled(enabled: Boolean) {
         viewModelScope.launch { preferences.setLyricKaraokeEnabled(enabled) }
@@ -960,7 +981,8 @@ class PlayerViewModel @Inject constructor(
     // wordTimes 直接采用字绝对时间，与拼接文本字符一一对应。
     private fun parseNeteaseYrc(content: String): List<com.bilimusic.data.api.LyricLine> {
         val lineRegex = Regex("""\[\s*(\d{1,19})\s*,\s*(\d{1,19})\s*](.*)""")
-        val segRegex = Regex("""\(\s*(\d{1,19})\s*,\s*\d{1,19}\s*,\s*[-\d]{1,20}\s*\)([^()\n\r]*)""")
+        // 第 2 组是段时长 dur(ms):用来给出真实的分段起止,而不是只给起点
+        val segRegex = Regex("""\(\s*(\d{1,19})\s*,\s*(\d{1,19})\s*,\s*[-\d]{1,20}\s*\)([^()\n\r]*)""")
         val out = mutableListOf<com.bilimusic.data.api.LyricLine>()
         content.lines().forEach { raw ->
             val line = raw.trim()
@@ -970,18 +992,35 @@ class PlayerViewModel @Inject constructor(
             val body = m.groupValues[3]
             // 逐字段：拼接完整文本，字时间戳直接用绝对时间（不再加 lineStart）
             val wordTimes = mutableListOf<Long>()
+            val words = mutableListOf<com.bilimusic.data.api.LyricWord>()
             val text = StringBuilder()
             segRegex.findAll(body).forEach { seg ->
                 val absStart = seg.groupValues[1].toLong()
-                val segText = seg.groupValues[2]
+                val dur = seg.groupValues[2].toLongOrNull() ?: 0L
+                val segText = seg.groupValues[3]
                 if (segText.isNotEmpty()) {
                     // 展平：段内每个字符都记同一起始时间，保证 wordTimes.size == text.length
                     repeat(segText.length) { wordTimes.add(absStart) }
                     text.append(segText)
+                    // 真实分段：YRC 的 dur 就是这一段的持续时间，直接把词级起止给下游
+                    words.add(
+                        com.bilimusic.data.api.LyricWord(
+                            text = segText,
+                            timeMs = absStart,
+                            endMs = if (dur > 0) absStart + dur else 0L
+                        )
+                    )
                 }
             }
             if (text.isNotEmpty()) {
-                out.add(com.bilimusic.data.api.LyricLine(timeMs = lineStart, text = text.toString(), wordTimes = wordTimes))
+                out.add(
+                    com.bilimusic.data.api.LyricLine(
+                        timeMs = lineStart,
+                        text = text.toString(),
+                        wordTimes = wordTimes,
+                        words = words
+                    )
+                )
             }
         }
         out.sortBy { it.timeMs }

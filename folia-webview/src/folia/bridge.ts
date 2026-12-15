@@ -92,8 +92,11 @@ function toFoliaWords(line: LyricLine, lineEndMs: number): FoliaWord[] {
       .map((w, i, arr) => ({
         text: w.text,
         startTime: w.timeMs / 1000,
-        // 下一个词起点作为本词终点;末词用行末兜底
-        endTime: (arr[i + 1]?.timeMs ?? Math.max(lineEndMs, w.timeMs + 300)) / 1000
+        // 优先用分段自带的 endMs(真实持续时间),其次下一个词起点,最后行末兜底
+        endTime:
+          (w.endMs != null && w.endMs > w.timeMs
+            ? w.endMs
+            : arr[i + 1]?.timeMs ?? Math.max(lineEndMs, w.timeMs + 300)) / 1000
       }))
   }
   if (line.wordTimes && line.wordTimes.length === chars.length) {

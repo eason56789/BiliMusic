@@ -8,7 +8,10 @@
 
 export interface LyricWord {
   text: string
+  /** 分段起始(ms,绝对时间轴) */
   timeMs: number
+  /** 分段结束(ms,绝对时间轴);缺省时 bridge 用下一个分段的起点兜底 */
+  endMs?: number
 }
 
 export interface LyricLine {

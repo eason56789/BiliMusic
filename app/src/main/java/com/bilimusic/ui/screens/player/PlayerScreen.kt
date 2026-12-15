@@ -45,6 +45,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.bilimusic.ui.components.BiliAsyncImage
 import com.bilimusic.ui.components.FoliaStyleSheet
 import com.bilimusic.ui.components.FoliaWebView
+import com.bilimusic.ui.components.foliaStyleById
 import com.bilimusic.data.model.PlayMode
 import com.bilimusic.data.model.ProgressBarStyle
 import com.bilimusic.data.model.SongChorus
@@ -139,6 +140,8 @@ fun PlayerScreen(
                 onImportLyrics = { viewModel.importLyricsFromFile(it) },
                 onReplaceLyrics = { neteaseId -> viewModel.replaceLyricsWithNetease(neteaseId) },
                 onSetLyricOffset = { viewModel.setLyricOffsetMs(it) },
+                onSetJizuraMood = { viewModel.setJizuraMood(it) },
+                onSetJizuraStyle = { viewModel.setJizuraStyle(it) },
                 onSwitchAudioSource = { url, bvid, neteaseId, source, isLocal, localPath ->
                     viewModel.switchAudioSource(url, bvid, neteaseId, source, isLocal, localPath)
                 },
@@ -211,6 +214,9 @@ private fun PlayerContent(
     onImportLyrics: (String) -> Unit = {},
     onReplaceLyrics: (Long) -> Unit = {},
     onSetLyricOffset: (Int) -> Unit = {},
+    // jizura(印刷分镜)情绪 / 风格:由 PlayerViewModel 落库,弹层改动即时生效
+    onSetJizuraMood: (String) -> Unit = {},
+    onSetJizuraStyle: (String) -> Unit = {},
     onSwitchAudioSource: (url: String?, bvid: String?, neteaseId: Long, source: String, isLocal: Boolean, localPath: String?) -> Unit = { _, _, _, _, _, _ -> },
     onPlayVideoPage: (com.bilimusic.data.api.VideoPage) -> Unit = {},
     onOpenInBilibili: () -> Unit = {},
@@ -473,6 +479,7 @@ private fun PlayerContent(
                                         // folia 可视化舞台:WebView 承载 folia 引擎,跟随当前播放进度
                                         FoliaWebView(
                                             lyrics = displayedLyrics,
+                                            translatedLyrics = uiState.translatedLyrics,
                                             positionFlow = positionFlow,
                                             isPlaying = uiState.isPlaying,
                                             durationMs = uiState.duration,
@@ -480,6 +487,13 @@ private fun PlayerContent(
                                             artist = song.artist,
                                             coverUrl = song.coverUrl,
                                             styleId = foliaStyleId,
+                                            // 与原生歌词视图严格同源:偏移 / 字号 / 行距 / 译文开关都取同一份 uiState
+                                            lyricOffsetMs = uiState.lyricOffsetMs,
+                                            fontScale = uiState.lyricScaleCurrent,
+                                            lineSpacing = uiState.lyricLineSpacing,
+                                            showTranslation = uiState.showCombinedLyrics,
+                                            jizuraMood = uiState.jizuraMood,
+                                            jizuraStyle = uiState.jizuraStyle,
                                             onStyleChange = { foliaStyleId = it },
                                             modifier = Modifier.fillMaxSize()
                                         )
@@ -883,7 +897,14 @@ private fun PlayerContent(
             if (showFoliaSheet) {
                 FoliaStyleSheet(
                     currentStyleId = foliaStyleId,
-                    onSelect = { foliaStyleId = it },
+                    currentMood = uiState.jizuraMood,
+                    currentStyle = uiState.jizuraStyle,
+                    onSelect = { id ->
+                        // 不可用样式的点击已在弹层内屏蔽;这里再兜一层,避免状态被打脏
+                        if (foliaStyleById(id).ready) foliaStyleId = id
+                    },
+                    onMoodChange = { onSetJizuraMood(it) },
+                    onJizuraStyleChange = { onSetJizuraStyle(it) },
                     onDismiss = { showFoliaSheet = false }
                 )
             }
