@@ -3,8 +3,9 @@
  *
  * 移植自桌面 components/JizuraLyrics.tsx:
  *  - 去掉 @fluentui/react-components 的 makeStyles,改内联样式;
- *  - 去掉桌面 store(风格/情绪设置)与 audio 元素时钟,风格/情绪固定 auto,
- *    播放时间由宿主经 positionMs 传入;
+ *  - 情绪 / 风格不再写死 auto:由宿主经 setJizura 下发(原生侧存 DataStore),
+ *    切换即时重排;数值域与桌面 SettingsPage 的 JIZURA_MOODS / JIZURA_STYLES 一致;
+ *  - 播放时间由宿主经 positionMs 传入(与原生歌词同一时间基);
  *  - 引擎来自 ../jizura(IIFE 注册到 window.J),与桌面同一套文件。
  *
  * 引擎异常/未就绪时渲染降级提示,不影响其它 folia 样式。
@@ -52,6 +53,10 @@ export interface JizuraStageProps {
   lines: FoliaPayloadLine[]
   positionMs: number
   playing: boolean
+  /** 情绪:auto / glitch / calm / pop / graphic / editorial / emotional / chaos */
+  mood?: string
+  /** 风格:auto / noir / crimson / caution / magenta / paper / hud / mint / specimen / transit / blueprint / rouge / mono */
+  style?: string
 }
 
 const engineReady = ((): boolean => {
@@ -62,7 +67,7 @@ const engineReady = ((): boolean => {
   }
 })()
 
-export function JizuraStage({ lines, positionMs }: JizuraStageProps): JSX.Element {
+export function JizuraStage({ lines, positionMs, mood = 'auto', style = 'auto' }: JizuraStageProps): JSX.Element {
   const boxRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ w: 1280, h: 720 })
@@ -96,13 +101,15 @@ export function JizuraStage({ lines, positionMs }: JizuraStageProps): JSX.Elemen
         fps: 24,
         seed: 20260922
       }
-      // 风格/情绪固定 auto,交引擎按种子选
+      // style / mood:'auto' 交给引擎按种子自选(与桌面 JizuraLyrics 的写法一致)
+      if (style && style !== 'auto') p.style = style
+      if (mood && mood !== 'auto') p.mood = mood
       return p
     } catch (e) {
       console.warn('[Jizura] project build failed', e)
       return null
     }
-  }, [lrcText, size.w, size.h])
+  }, [lrcText, size.w, size.h, mood, style])
 
   const plan = useMemo<JizuraPlan | null>(() => {
     if (!project) return null

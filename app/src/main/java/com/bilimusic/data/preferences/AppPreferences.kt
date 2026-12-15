@@ -403,6 +403,23 @@ class AppPreferences(private val context: Context) {
         context.dataStore.edit { prefs -> prefs[KEY_LYRIC_OFFSET_MS] = v }
     }
 
+    // ===== jizura(印刷分镜)舞台的情绪 / 风格 =====
+    // 对齐桌面 store 的 pvJizuraMood / pvJizuraStyle:'auto' 表示交给引擎按种子自选。
+    private val KEY_JIZURA_MOOD = stringPreferencesKey("jizura_mood")
+    val jizuraMood: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_JIZURA_MOOD] ?: "auto"
+    }
+    suspend fun setJizuraMood(v: String) {
+        context.dataStore.edit { prefs -> prefs[KEY_JIZURA_MOOD] = v }
+    }
+    private val KEY_JIZURA_STYLE = stringPreferencesKey("jizura_style")
+    val jizuraStyle: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_JIZURA_STYLE] ?: "auto"
+    }
+    suspend fun setJizuraStyle(v: String) {
+        context.dataStore.edit { prefs -> prefs[KEY_JIZURA_STYLE] = v }
+    }
+
     private val KEY_LYRIC_ALPHA_CURRENT = floatPreferencesKey("lyric_alpha_current")
     val lyricAlphaCurrent: Flow<Float> = context.dataStore.data.map { prefs ->
         prefs[KEY_LYRIC_ALPHA_CURRENT] ?: 1f
