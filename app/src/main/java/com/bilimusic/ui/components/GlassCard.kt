@@ -2,21 +2,24 @@ package com.bilimusic.ui.components
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
+import com.bilimusic.ui.theme.neri.NeriMotion
 
 /**
- * 毛玻璃卡片（来自 nextgen 引导页），Expressive 化：
- * 更圆润的 extraLarge 形状 + expressive spring 进出场。
+ * Neri Clean 毛玻璃卡片（升级自旧 Expressive Card）：
+ * 20dp 卡片圆角 + 半透明 surfaceContainerHigh 底 + 8% 发丝描边 + smooth spring 进出场。
  */
 @Composable
 fun GlassCard(
@@ -25,36 +28,24 @@ fun GlassCard(
     contentPadding: PaddingValues = PaddingValues(24.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val tokens = LocalNeriDesign.current
+    val shape = tokens.cardShape
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(
-            animationSpec = spring(
-                dampingRatio = 0.8f,
-                stiffness = 380f
-            )
-        ) + slideInVertically(
-            animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+        enter = fadeIn(animationSpec = NeriMotion.smooth()) + slideInVertically(
+            animationSpec = NeriMotion.smooth(),
             initialOffsetY = { it / 8 }
         ),
-        exit = fadeOut(
-            animationSpec = spring(
-                dampingRatio = 1f,
-                stiffness = 1000f
-            )
-        )
+        exit = fadeOut(animationSpec = spring(dampingRatio = 1f, stiffness = 1000f))
     ) {
-        Card(
-            modifier = modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.25f)
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(contentPadding),
-                content = content
-            )
-        }
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f), shape)
+                .border(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), shape)
+                .padding(contentPadding),
+            content = content
+        )
     }
 }

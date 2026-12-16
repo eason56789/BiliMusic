@@ -2,13 +2,15 @@ package com.bilimusic.ui.theme
 
 import android.app.Activity
 import android.content.Context
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
-import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -16,8 +18,18 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.WindowCompat
 import androidx.palette.graphics.Palette
 import com.bilimusic.data.model.ThemeMode
+import com.bilimusic.ui.theme.neri.CleanDesignTokens
+import com.bilimusic.ui.theme.neri.CleanShapes
+import com.bilimusic.ui.theme.neri.CleanTypography
+import com.bilimusic.ui.theme.neri.LocalHasCustomBackground
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
+import com.bilimusic.ui.theme.neri.cleanColorScheme
+import com.bilimusic.ui.theme.neri.rememberCleanPressIndication
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Neri Clean 默认强调色（蓝），替代旧 Material 紫作为「未自定义主题色」的默认 accent */
+private val CleanDefaultSeed = Color(0xFF0061A4)
 
 private val LightColorScheme = lightColorScheme(
     primary = Purple40,
@@ -74,6 +86,7 @@ fun BiliMusicTheme(
     seedColor: Int = 0xFF6750A4.toInt(),
     textColor: Int? = null,
     darkTheme: Boolean = isSystemInDarkTheme(),
+    hasCustomBackground: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -83,7 +96,8 @@ fun BiliMusicTheme(
         ThemeMode.SYSTEM -> darkTheme
     }
 
-    val baseScheme = when {
+    // 1) 先用既有逻辑得到「accent 配色」（dynamic 或 seed 派生）
+    val accentScheme = when {
         useDynamicColor -> {
             if (actualDarkTheme) dynamicDarkColorScheme(context)
             else dynamicLightColorScheme(context)
@@ -93,23 +107,30 @@ fun BiliMusicTheme(
             if (actualDarkTheme) seedColorScheme(seedColor, dark = true)
             else seedColorScheme(seedColor, dark = false)
         }
-        else -> if (actualDarkTheme) DarkColorScheme else LightColorScheme
+        else -> {
+            // 未自定义主题色：Clean 默认蓝（不再回落到 Material 紫）
+            if (actualDarkTheme) seedColorScheme(CleanDefaultSeed.toArgb(), dark = true)
+            else seedColorScheme(CleanDefaultSeed.toArgb(), dark = false)
+        }
     }
 
-    // 如果启用了自定义字体颜色，覆盖所有文字色
+    // 2) 套 Neri Clean 中性色：以 1.0%(亮) / 1.6%(暗) 把 accent 混入中性色板
+    val cleanScheme = cleanColorScheme(accentScheme, actualDarkTheme)
+
+    // 3) 如果启用了自定义字体颜色，覆盖所有文字色
     val actualColorScheme = if (textColor != null) {
         val tc = Color(textColor)
-        baseScheme.copy(
+        cleanScheme.copy(
             onSurface = tc,
             onSurfaceVariant = tc.copy(alpha = 0.72f),
             onBackground = tc,
             onPrimary = tc,
             onSecondary = tc,
             onTertiary = tc,
-            primary = baseScheme.primary,
+            primary = cleanScheme.primary,
             outline = tc.copy(alpha = 0.5f)
         )
-    } else baseScheme
+    } else cleanScheme
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -120,18 +141,54 @@ fun BiliMusicTheme(
         }
     }
 
-    MaterialExpressiveTheme(
+    // Clean 排版 + Clean 形状 + 按压反馈 + 设计令牌
+    MaterialTheme(
         colorScheme = actualColorScheme,
-        motionScheme = MotionScheme.expressive(),
-        typography = Typography
+        shapes = CleanShapes,
+        typography = CleanTypography
     ) {
-        if (textColor != null) {
-            androidx.compose.runtime.CompositionLocalProvider(
-                LocalContentColor provides Color(textColor)
-            ) {
+        val indication = rememberCleanPressIndication(CleanDesignTokens.pressScaleEnabled)
+        val currentIndication = LocalIndication.current
+        CompositionLocalProvider(
+            LocalIndication provides (indication ?: currentIndication),
+            LocalNeriDesign provides CleanDesignTokens,
+            LocalHasCustomBackground provides hasCustomBackground
+        ) {
+            if (textColor != null) {
+                CompositionLocalProvider(
+                    LocalContentColor provides Color(textColor)
+                ) {
+                    content()
+                }
+            } else {
                 content()
             }
-        } else {
+        }
+    }
+}
+
+/**
+ * 全屏播放等需要「局部强制暗色」的场景：用 Clean 暗色中性色 + Clean 排版/形状/按压反馈，
+ * 替代原先的 `MaterialTheme(colorScheme = darkColorScheme())`（默认紫）。
+ */
+@Composable
+fun NeriCleanSubTheme(
+    isDark: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val context = LocalContext.current
+    val accent = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val scheme = cleanColorScheme(accent, isDark)
+    MaterialTheme(
+        colorScheme = scheme,
+        shapes = CleanShapes,
+        typography = CleanTypography
+    ) {
+        val indication = rememberCleanPressIndication(CleanDesignTokens.pressScaleEnabled)
+        val currentIndication = LocalIndication.current
+        CompositionLocalProvider(
+            LocalIndication provides (indication ?: currentIndication)
+        ) {
             content()
         }
     }
@@ -166,7 +223,13 @@ private fun seedColorScheme(seedInt: Int, dark: Boolean): ColorScheme {
     val seed = Color(seedInt)
     // 基于 seed 的亮度/饱和度派生容器色
     val isDark = dark
-    val primary = seed
+    val primary = if (isDark) {
+        // 暗色下把 seed 提亮，保证 Clean 暗底上对比度足够
+        blend(seed, Color.White, 0.42f)
+    } else {
+        // 亮色下让 seed 稍沉一点，避免过亮唱主角（Clean 中性底）
+        blend(seed, Color.Black, if (seed.luminance() > 0.72f) 0.28f else 0.08f)
+    }
     val primaryContainer = if (isDark) {
         seed.copy(alpha = 0.30f).let { blend(it, Color.White, 0.12f) }
     } else {
@@ -196,15 +259,8 @@ private fun seedColorScheme(seedInt: Int, dark: Boolean): ColorScheme {
             onTertiary = blend(tertiary, Color.Black, 0.72f),
             tertiaryContainer = blend(tertiary, Color.White, 0.15f),
             onTertiaryContainer = blend(tertiary, Color.White, 0.85f),
-            background = Color(0xFF1C1B1F),
-            onBackground = Color(0xFFE6E1E5),
-            surface = Color(0xFF1C1B1F),
-            onSurface = Color(0xFFE6E1E5),
-            surfaceVariant = Color(0xFF49454F),
-            onSurfaceVariant = Color(0xFFCAC4D0),
             error = Color(0xFFF2B8B5),
             onError = Color(0xFF601410),
-            outline = Color(0xFF938F99)
         )
     } else {
         lightColorScheme(
@@ -220,15 +276,8 @@ private fun seedColorScheme(seedInt: Int, dark: Boolean): ColorScheme {
             onTertiary = Color.White,
             tertiaryContainer = blend(tertiary, Color.White, 0.82f),
             onTertiaryContainer = blend(tertiary, Color.Black, 0.60f),
-            background = Color(0xFFFFFBFE),
-            onBackground = Color(0xFF1C1B1F),
-            surface = Color(0xFFFFFBFE),
-            onSurface = Color(0xFF1C1B1F),
-            surfaceVariant = Color(0xFFE7E0EC),
-            onSurfaceVariant = Color(0xFF49454F),
             error = Color(0xFFB3261E),
             onError = Color.White,
-            outline = Color(0xFF79747E)
         )
     }
 }

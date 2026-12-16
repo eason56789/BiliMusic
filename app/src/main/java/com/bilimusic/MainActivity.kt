@@ -32,6 +32,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.bilimusic.data.preferences.AppPreferences
 import com.bilimusic.player.MusicPlayer
+import com.bilimusic.ui.components.CleanFloatingTabBar
 import com.bilimusic.ui.components.LocalIsBackgroundActive
 import com.bilimusic.ui.components.MiniPlayerBar
 import com.bilimusic.ui.navigation.Screen
@@ -51,7 +52,10 @@ import com.bilimusic.ui.theme.AnimationConfig
 import com.bilimusic.ui.theme.BiliMusicTheme
 import com.bilimusic.ui.theme.bounceSpring
 import com.bilimusic.ui.theme.bounceSpringIntOffset
+import com.bilimusic.ui.components.neri.NeriGlassPillButton
+import com.bilimusic.ui.theme.NeriCleanSubTheme
 import com.bilimusic.ui.theme.extractColorFromWallpaper
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 import com.bilimusic.ui.theme.smoothSpring
 import com.bilimusic.ui.theme.smoothSpringIntOffset
 import com.bilimusic.data.model.ThemeMode
@@ -138,7 +142,8 @@ class MainActivity : ComponentActivity() {
                 themeMode = themeMode,
                 useDynamicColor = useDynamicColor,
                 seedColor = seedColor,
-                textColor = autoTextColor
+                textColor = autoTextColor,
+                hasCustomBackground = isBackgroundActive
             ) {
                 CompositionLocalProvider(LocalIsBackgroundActive provides isBackgroundActive) {
                 // 全局背景
@@ -305,7 +310,7 @@ fun MainScreen(musicPlayer: MusicPlayer) {
         val sharedCoverStateNormal = rememberSharedContentState(key = "cover_transition")
         val sharedCoverStateLyrics = rememberSharedContentState(key = "cover_transition_lyrics")
         // 转场覆盖层默认用矩形裁剪飞行中的封面（圆角一瞬间变方）；指定大圆角裁剪保持圆角
-        val coverOverlayClip = OverlayClip(MaterialTheme.shapes.extraLarge)
+        val coverOverlayClip = OverlayClip(LocalNeriDesign.current.coverLargeShape)
 
         Box(modifier = Modifier.fillMaxSize()) {
             // 各页面内部的内容区域——不设 containerColor，由各页面自己控制
@@ -324,7 +329,7 @@ fun MainScreen(musicPlayer: MusicPlayer) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(bottom = if (playerUiState.currentSong != null && !showPlayer) 136.dp else 80.dp)
+                            .padding(bottom = if (playerUiState.currentSong != null && !showPlayer) 166.dp else 96.dp)
                     ) {
                         AnimatedContent(
                         targetState = selectedTab,
@@ -383,33 +388,15 @@ fun MainScreen(musicPlayer: MusicPlayer) {
                         )
                     }
 
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        NavigationBar(
-                            containerColor = androidx.compose.ui.graphics.Color.Transparent
-                        ) {
-                            Screen.items.forEachIndexed { index, screen ->
-                                    NavigationBarItem(
-                                        icon = {
-                                            Crossfade(
-                                                targetState = selectedTab == index,
-                                                animationSpec = bounceSpring(),
-                                                label = "nav_icon"
-                                            ) { isSelected ->
-                                                Icon(
-                                                    imageVector = if (isSelected) screen.selectedIcon else screen.unselectedIcon,
-                                                    contentDescription = screen.title
-                                                )
-                                            }
-                                        },
-                                        label = { Text(screen.title) },
-                                        selected = selectedTab == index,
-                                        onClick = { selectedTab = index }
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    // Neri Clean 悬浮玻璃胶囊底栏（高 64dp / 左右与底部距屏 16dp）
+                    CleanFloatingTabBar(
+                        items = Screen.items,
+                        selectedIndex = selectedTab,
+                        onSelect = { selectedTab = it },
+                        hazeState = hazeState
+                    )
                 }
+            }
 
         // 歌单页右下角的两个入口（我的收藏 / 导入分享链接），对齐桌面端侧栏入口
         AnimatedVisibility(
@@ -423,28 +410,25 @@ fun MainScreen(musicPlayer: MusicPlayer) {
                 contentAlignment = androidx.compose.ui.Alignment.BottomEnd
             ) {
                 Column(
-                    modifier = Modifier.padding(end = 16.dp, bottom = 96.dp),
+                    modifier = Modifier.padding(
+                        end = 16.dp,
+                        bottom = if (playerUiState.currentSong != null) 166.dp else 96.dp
+                    ),
                     horizontalAlignment = androidx.compose.ui.Alignment.End
                 ) {
-                    SmallFloatingActionButton(
+                    NeriGlassPillButton(
+                        text = "我的收藏",
+                        icon = Icons.Filled.Favorite,
                         onClick = { showFavorites = true },
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Favorite,
-                            contentDescription = "我的收藏"
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    SmallFloatingActionButton(
+                        hazeState = hazeState
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    NeriGlassPillButton(
+                        text = "导入分享链接",
+                        icon = Icons.Filled.AddLink,
                         onClick = { showLinkImport = true },
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AddLink,
-                            contentDescription = "导入分享链接"
-                        )
-                    }
+                        hazeState = hazeState
+                    )
                 }
             }
         }
@@ -492,7 +476,7 @@ fun MainScreen(musicPlayer: MusicPlayer) {
             exit = slideOutVertically(targetOffsetY = { it }),
             modifier = Modifier.fillMaxSize()
         ) {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            NeriCleanSubTheme(isDark = true) {
                 // BackHandler inside player — highest priority to close player first
                 BackHandler {
                     showPlayer = false

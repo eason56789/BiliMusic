@@ -1,6 +1,7 @@
 package com.bilimusic.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -11,10 +12,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * Frosted glass background using Haze blur.
- *
- * Applies a blurred, tinted background with a subtle top-edge highlight
- * to create the visual appearance of frosted glass.
+ * Neri Clean 磨砂面板底（升级自旧 FrostedBackground）：
+ * 默认顶角 30dp（clean sheet 圆角）、半透明 surfaceContainerLow 底 + 顶部发丝高光 + 发丝描边。
  *
  * Note: the actual behind-content blur is provided by the parent's
  * [dev.chrisbanes.haze.HazeState] via [hazeSource]. This composable
@@ -23,21 +22,22 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun FrostedBackground(
     modifier: Modifier = Modifier,
-    tintColor: Color = MaterialTheme.colorScheme.surfaceVariant,
-    tintAlpha: Float = 0.72f,
-    shape: RoundedCornerShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    tintColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    tintAlpha: Float = 0.86f,
+    shape: RoundedCornerShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
     showEdgeHighlight: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val blendedTint = tintColor.copy(alpha = tintAlpha)
 
     Box(modifier = modifier) {
-        // Tinted background
+        // Tinted background (Clean sheet 底 + 发丝描边)
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .clip(shape)
                 .background(blendedTint)
+                .border(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), shape)
         )
 
         // Top edge highlight for glass depth
@@ -49,7 +49,7 @@ fun FrostedBackground(
                     .background(
                         brush = androidx.compose.ui.graphics.Brush.verticalGradient(
                             colors = listOf(
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.20f),
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
                                 Color.Transparent
                             ),
                             startY = 0f,
