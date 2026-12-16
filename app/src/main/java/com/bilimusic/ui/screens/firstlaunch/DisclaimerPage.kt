@@ -1,13 +1,11 @@
 package com.bilimusic.ui.screens.firstlaunch
 
-import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +24,7 @@ fun DisclaimerPage(
     onAcceptChanged: (Boolean) -> Unit,
     onNext: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -36,18 +35,18 @@ fun DisclaimerPage(
     ) {
         Spacer(modifier = Modifier.height(48.dp))
 
-        // App icon placeholder with animation（Expressive 个性形状英雄容器）
+        // App icon hero container（Clean 圆形 primary 徽标）
         Box(
             modifier = Modifier
                 .size(88.dp)
-                .clip(MaterialShapes.Cookie9Sided.toShape())
-                .background(MaterialTheme.colorScheme.primary),
+                .clip(CircleShape)
+                .background(colors.primary),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = "B",
                 style = MaterialTheme.typography.displayMedium,
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = colors.onPrimary,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -74,7 +73,7 @@ fun DisclaimerPage(
                 text = "免责声明",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = colors.onSurface
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -82,7 +81,7 @@ fun DisclaimerPage(
             Text(
                 text = disclaimerText,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.onSurfaceVariant,
                 lineHeight = 22.sp
             )
 
@@ -97,14 +96,14 @@ fun DisclaimerPage(
                     checked = accepted,
                     onCheckedChange = onAcceptChanged,
                     colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.primary
+                        checkedColor = colors.primary
                     )
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "我已阅读并同意以上条款",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = colors.onSurface
                 )
             }
         }
@@ -118,10 +117,10 @@ fun DisclaimerPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
-            shape = MaterialTheme.shapes.large,
+            shape = CircleShape,
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                containerColor = colors.primary,
+                disabledContainerColor = colors.primary.copy(alpha = 0.4f)
             )
         ) {
             if (accepted && cooldownRemaining > 0) {
@@ -132,8 +131,8 @@ fun DisclaimerPage(
                 Spacer(modifier = Modifier.width(8.dp))
                 LinearWavyProgressIndicator(
                     modifier = Modifier.size(20.dp),
-                    trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.3f),
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.6f)
+                    trackColor = colors.onPrimary.copy(alpha = 0.3f),
+                    color = colors.onPrimary.copy(alpha = 0.6f)
                 )
             } else {
                 Text(

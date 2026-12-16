@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -34,6 +33,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.bilimusic.ui.components.neri.NeriCard
+import com.bilimusic.ui.components.neri.NeriGlassIconButton
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 import kotlinx.coroutines.delay
 
 /**
@@ -53,6 +55,7 @@ fun QqLoginSheet(
     viewModel: QqLoginViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
+    val tokens = LocalNeriDesign.current
 
     // 弹层打开即开始建码 + 轮询（已登录态 ViewModel 内部直接跳过）
     LaunchedEffect(Unit) {
@@ -70,8 +73,8 @@ fun QqLoginSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = tokens.sheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -91,13 +94,14 @@ fun QqLoginSheet(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = "关闭",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                NeriGlassIconButton(
+                    icon = Icons.Filled.Close,
+                    contentDescription = "关闭",
+                    onClick = onDismiss,
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             when (state.status) {
@@ -148,37 +152,48 @@ private fun QrContent(
     message: String,
     isScanned: Boolean
 ) {
-    Box(
-        modifier = Modifier.size(220.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = "QQ 登录二维码",
+    val colors = MaterialTheme.colorScheme
+    NeriCard(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
                 modifier = Modifier.size(220.dp),
-                contentScale = ContentScale.Fit
-            )
-        } else {
+                contentAlignment = Alignment.Center
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = "QQ 登录二维码",
+                        modifier = Modifier.size(220.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    Text(
+                        "二维码加载失败",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
             Text(
-                "二维码加载失败",
+                message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isScanned) colors.primary else colors.onSurfaceVariant,
                 textAlign = TextAlign.Center
+            )
+            Text(
+                "打开手机 QQ → 扫一扫，确认登录",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
             )
         }
     }
-    Text(
-        message,
-        style = MaterialTheme.typography.bodyMedium,
-        color = if (isScanned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center
-    )
-    Text(
-        "打开手机 QQ → 扫一扫，确认登录",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
 }
 
 @Composable

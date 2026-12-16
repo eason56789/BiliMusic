@@ -3,6 +3,7 @@ package com.bilimusic.ui.screens.firstlaunch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,6 +26,7 @@ import com.bilimusic.data.model.ThemeMode
 import com.bilimusic.data.preferences.AppPreferences
 import com.bilimusic.ui.components.BiliAsyncImage
 import com.bilimusic.ui.components.GlassCard
+import com.bilimusic.ui.components.neri.NeriChoiceChip
 import kotlinx.coroutines.launch
 
 @Composable
@@ -35,6 +37,7 @@ fun PersonalizationPage(
     onStart: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
 
     // 播放器背景图（与原版设置一致）
     val bgPath by preferences.backgroundImagePath.collectAsState(initial = "")
@@ -78,7 +81,7 @@ fun PersonalizationPage(
                 text = "显示模式",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = colors.onSurface
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -106,7 +109,7 @@ fun PersonalizationPage(
                 text = "播放器背景图",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = colors.onSurface
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -114,9 +117,9 @@ fun PersonalizationPage(
             Button(
                 onClick = { bgImagePickerLauncher.launch("image/*") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
+                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
+                    containerColor = colors.primary
                 )
             ) {
                 Icon(Icons.Filled.FolderOpen, null, Modifier.size(20.dp))
@@ -132,7 +135,7 @@ fun PersonalizationPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(100.dp)
-                        .clip(MaterialTheme.shapes.large),
+                        .clip(MaterialTheme.shapes.small),
                     contentScale = ContentScale.Crop
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -141,13 +144,18 @@ fun PersonalizationPage(
                         "不透明度: ${(bgOpacity * 100).toInt()}%",
                         modifier = Modifier.width(110.dp),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.onSurfaceVariant
                     )
                     Slider(
                         value = bgOpacity,
                         onValueChange = { scope.launch { preferences.setBackgroundOpacity(it) } },
                         valueRange = 0.1f..1f,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        colors = SliderDefaults.colors(
+                            thumbColor = colors.primary,
+                            activeTrackColor = colors.primary,
+                            inactiveTrackColor = colors.onSurface.copy(alpha = 0.12f)
+                        )
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -156,20 +164,25 @@ fun PersonalizationPage(
                         "模糊度: ${bgBlur.toInt()}",
                         modifier = Modifier.width(110.dp),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.onSurfaceVariant
                     )
                     Slider(
                         value = bgBlur,
                         onValueChange = { scope.launch { preferences.setBackgroundBlur(it) } },
                         valueRange = 0f..50f,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        colors = SliderDefaults.colors(
+                            thumbColor = colors.primary,
+                            activeTrackColor = colors.primary,
+                            inactiveTrackColor = colors.onSurface.copy(alpha = 0.12f)
+                        )
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 TextButton(
                     onClick = { scope.launch { preferences.setBackgroundImagePath("") } },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)
                 ) {
                     Icon(Icons.Filled.Delete, null, Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -180,7 +193,7 @@ fun PersonalizationPage(
                 Text(
                     text = "选择一张图片作为播放器的全局背景",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colors.onSurfaceVariant
                 )
             }
         }
@@ -192,9 +205,9 @@ fun PersonalizationPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
-            shape = MaterialTheme.shapes.large,
+            shape = CircleShape,
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary
+                containerColor = colors.primary
             )
         ) {
             Text(
@@ -225,27 +238,11 @@ private fun ModeChip(
         ThemeMode.SYSTEM -> "跟随系统"
     }
 
-    FilterChip(
+    NeriChoiceChip(
+        text = displayName,
         selected = isSelected,
         onClick = onClick,
         modifier = modifier,
-        label = {
-            Text(
-                text = displayName,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(vertical = 4.dp)
-            )
-        },
-        leadingIcon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp)
-            )
-        },
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-            selectedLabelColor = MaterialTheme.colorScheme.primary
-        )
+        leadingIcon = icon
     )
 }

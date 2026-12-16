@@ -1,19 +1,17 @@
 package com.bilimusic.ui.screens.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -26,29 +24,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.RoundedPolygon
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.viewinterop.AndroidView
 import com.bilimusic.data.api.netease.NeteaseApiClient
 import com.bilimusic.data.api.netease.NeteaseSongParser
 import com.bilimusic.data.disguise.DisguiseIds
 import com.bilimusic.data.model.*
+import com.bilimusic.ui.components.neri.NeriGlassIconButton
+import com.bilimusic.ui.components.neri.NeriGroupCard
+import com.bilimusic.ui.components.neri.NeriGroupDivider
+import com.bilimusic.ui.components.neri.NeriLargeTitle
+import com.bilimusic.ui.components.neri.NeriLargeTopBar
+import com.bilimusic.ui.components.neri.NeriSettingRow
+import com.bilimusic.ui.components.neri.NeriSwitch
 import com.bilimusic.ui.theme.AnimationConfig
 import com.bilimusic.ui.theme.bounceGentle
 import com.bilimusic.ui.theme.bounceSpring
 import com.bilimusic.ui.theme.bounceSpringIntOffset
-import com.bilimusic.ui.theme.expressiveFastEffects
 import com.bilimusic.ui.theme.smoothSpring
 import com.bilimusic.ui.theme.smoothSpringIntOffset
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -132,29 +133,26 @@ private fun SettingsMainPage(
     viewModel: SettingsViewModel,
     onSelectCategory: (SettingsCategory) -> Unit
 ) {
+    val tokens = LocalNeriDesign.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 80.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing)
     ) {
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text("设置", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 16.dp))
-            Spacer(modifier = Modifier.height(8.dp))
-        }
+        item { NeriLargeTopBar("设置") }
 
-        // Category items（Expressive：每项为带个性形状图标徽章的卡片，点按 spring 缩放）
         SettingsCategory.values().forEach { cat ->
             item {
-                SettingsItem(
-                    icon = cat.icon,
-                    title = cat.title,
-                    subtitle = categorySubtitle(cat, uiState),
-                    onClick = { onSelectCategory(cat) },
-                    iconShape = MaterialShapes.Cookie6Sided.toShape()
-                )
+                NeriGroupCard(Modifier.padding(horizontal = tokens.pageHorizontalPadding)) {
+                    NeriSettingRow(
+                        icon = cat.icon,
+                        title = cat.title,
+                        subtitle = categorySubtitle(cat, uiState),
+                        onClick = { onSelectCategory(cat) }
+                    )
+                }
             }
         }
-        item { Spacer(modifier = Modifier.height(32.dp)) }
     }
 }
 
@@ -180,112 +178,251 @@ private fun PersonalizationPage(uiState: SettingsUiState, viewModel: SettingsVie
     // 账号登录弹层（扫码）：音源云歌单入口
     var showQqLoginSheet by remember { mutableStateOf(false) }
     var showKugouLoginSheet by remember { mutableStateOf(false) }
-    var bgImagePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    var bgImagePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) viewModel.setBackgroundImage(uri.toString())
     }
 
+    val tokens = LocalNeriDesign.current
     Column(Modifier.fillMaxSize()) {
-        // Header
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-            Text("个性化", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-        }
-        LazyColumn(Modifier.weight(1f)) {
+        SettingsPageHeader(title = "个性化", onBack = onBack)
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = tokens.pageHorizontalPadding, end = tokens.pageHorizontalPadding, top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing)
+        ) {
             // 音源
-            item { SettingsGroupHeader("音源") }
-            item { SettingsSwitchItem(icon = Icons.Outlined.Headphones, title = "QQ 音乐", subtitle = "关闭后搜索页不展示 QQ 音源", checked = uiState.sourceQqEnabled, onCheckedChange = { viewModel.setSourceQqEnabled(it) }) }
-            item { SettingsSwitchItem(icon = Icons.Outlined.MusicNote, title = "酷狗音乐", subtitle = "关闭后搜索页不展示酷狗音源", checked = uiState.sourceKugouEnabled, onCheckedChange = { viewModel.setSourceKugouEnabled(it) }) }
+            item { SettingsGroupLabel("音源") }
             item {
-                SettingsItem(
-                    icon = Icons.Outlined.QrCode2,
-                    title = "QQ 音乐账号",
-                    subtitle = "扫码登录后可读取云歌单（未登录仅匿名可用）",
-                    onClick = { showQqLoginSheet = true }
-                )
-            }
-            item {
-                SettingsItem(
-                    icon = Icons.Outlined.QrCodeScanner,
-                    title = "酷狗音乐账号",
-                    subtitle = "扫码登录后可读取云歌单（未登录仅匿名可用）",
-                    onClick = { showKugouLoginSheet = true }
-                )
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Headphones,
+                        title = "QQ 音乐",
+                        subtitle = "关闭后搜索页不展示 QQ 音源",
+                        trailing = { NeriSwitch(checked = uiState.sourceQqEnabled, onCheckedChange = { viewModel.setSourceQqEnabled(it) }) }
+                    )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.MusicNote,
+                        title = "酷狗音乐",
+                        subtitle = "关闭后搜索页不展示酷狗音源",
+                        trailing = { NeriSwitch(checked = uiState.sourceKugouEnabled, onCheckedChange = { viewModel.setSourceKugouEnabled(it) }) }
+                    )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.QrCode2,
+                        title = "QQ 音乐账号",
+                        subtitle = "扫码登录后可读取云歌单（未登录仅匿名可用）",
+                        onClick = { showQqLoginSheet = true }
+                    )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.QrCodeScanner,
+                        title = "酷狗音乐账号",
+                        subtitle = "扫码登录后可读取云歌单（未登录仅匿名可用）",
+                        onClick = { showKugouLoginSheet = true }
+                    )
+                }
             }
 
             // 播放设置
-            item { SettingsGroupHeader("播放设置") }
-            item { SettingsSliderItem(icon = Icons.Outlined.BlurOn, title = "播放器背景模糊程度", subtitle = "${uiState.blurDegree.toInt()}%", value = uiState.blurDegree / 100f, onValueChange = { viewModel.setBlurDegree(it * 100f) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.BlurOn, title = "全屏背景模糊强度", subtitle = if (uiState.playerBgBlurIntensity < 0.5f) "关闭" else "${uiState.playerBgBlurIntensity.toInt()}dp", value = uiState.playerBgBlurIntensity, valueRange = 0f..40f, onValueChange = { viewModel.setPlayerBgBlurIntensity(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.Speed, title = "全屏背景模糊恢复时长", subtitle = "收起全屏时 ${uiState.playerBgBlurRecoverMs}ms", value = uiState.playerBgBlurRecoverMs.toFloat(), valueRange = 80f..800f, onValueChange = { viewModel.setPlayerBgBlurRecoverMs(it.toInt()) }) }
+            item { SettingsGroupLabel("播放设置") }
             item {
-                val pt = mapOf("slide" to "滑动", "fade" to "淡入淡出", "scale" to "缩放", "default" to "默认")
-                SettingsItem(icon = Icons.Outlined.Animation, title = "页面过渡动画", subtitle = pt[uiState.pageTransition] ?: "滑动", onClick = { showPageTransitionDialog = true })
+                NeriGroupCard {
+                    NeriSliderRow(
+                        icon = Icons.Outlined.BlurOn,
+                        title = "播放器背景模糊程度",
+                        subtitle = "${uiState.blurDegree.toInt()}%",
+                        value = uiState.blurDegree / 100f,
+                        onValueChange = { viewModel.setBlurDegree(it * 100f) }
+                    )
+                    NeriSliderRow(
+                        icon = Icons.Outlined.BlurOn,
+                        title = "全屏背景模糊强度",
+                        subtitle = if (uiState.playerBgBlurIntensity < 0.5f) "关闭" else "${uiState.playerBgBlurIntensity.toInt()}dp",
+                        value = uiState.playerBgBlurIntensity,
+                        valueRange = 0f..40f,
+                        onValueChange = { viewModel.setPlayerBgBlurIntensity(it) }
+                    )
+                    NeriSliderRow(
+                        icon = Icons.Outlined.Speed,
+                        title = "全屏背景模糊恢复时长",
+                        subtitle = "收起全屏时 ${uiState.playerBgBlurRecoverMs}ms",
+                        value = uiState.playerBgBlurRecoverMs.toFloat(),
+                        valueRange = 80f..800f,
+                        onValueChange = { viewModel.setPlayerBgBlurRecoverMs(it.toInt()) }
+                    )
+                    NeriGroupDivider()
+                    val pt = mapOf("slide" to "滑动", "fade" to "淡入淡出", "scale" to "缩放", "default" to "默认")
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Animation,
+                        title = "页面过渡动画",
+                        subtitle = pt[uiState.pageTransition] ?: "滑动",
+                        onClick = { showPageTransitionDialog = true }
+                    )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.ColorLens,
+                        title = "纯色背景",
+                        subtitle = "关闭后使用模糊背景",
+                        trailing = { NeriSwitch(checked = uiState.playerBgPureColor, onCheckedChange = { viewModel.setPlayerBgPureColor(it) }) }
+                    )
+                    if (!uiState.playerBgPureColor) {
+                        NeriSliderRow(
+                            icon = Icons.Outlined.Opacity,
+                            title = "迷你播放器透明度",
+                            subtitle = "${(uiState.miniPlayerAlpha * 100).toInt()}%",
+                            value = uiState.miniPlayerAlpha,
+                            onValueChange = { viewModel.setMiniPlayerAlpha(it) }
+                        )
+                    }
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.TextSnippet,
+                        title = "菜单选项说明文字",
+                        subtitle = "显示/隐藏播放器更多菜单中的说明",
+                        trailing = { NeriSwitch(checked = uiState.showMenuSubtitle, onCheckedChange = { viewModel.setShowMenuSubtitle(it) }) }
+                    )
+                }
             }
-            item { SettingsSwitchItem(icon = Icons.Outlined.ColorLens, title = "纯色背景", subtitle = "关闭后使用模糊背景", checked = uiState.playerBgPureColor, onCheckedChange = { viewModel.setPlayerBgPureColor(it) }) }
-            if (!uiState.playerBgPureColor) {
-                item { SettingsSliderItem(icon = Icons.Outlined.Opacity, title = "迷你播放器透明度", subtitle = "${(uiState.miniPlayerAlpha * 100).toInt()}%", value = uiState.miniPlayerAlpha, onValueChange = { viewModel.setMiniPlayerAlpha(it) }) }
-            }
-            item { SettingsSwitchItem(icon = Icons.Outlined.TextSnippet, title = "菜单选项说明文字", subtitle = "显示/隐藏播放器更多菜单中的说明", checked = uiState.showMenuSubtitle, onCheckedChange = { viewModel.setShowMenuSubtitle(it) }) }
 
             // 播放与歌词（高潮点 + 悬浮歌词增强）
-            item { SettingsGroupHeader("播放与歌词") }
-            item { SettingsSwitchItem(icon = Icons.Outlined.GraphicEq, title = "进度条高潮点", subtitle = "在进度条上标记歌曲高潮段落", checked = uiState.chorusEnabled, onCheckedChange = { viewModel.setChorusEnabled(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.TextFields, title = "悬浮歌词字号", subtitle = "${uiState.floatLyricFontSp.toInt()}sp", value = uiState.floatLyricFontSp, valueRange = 12f..34f, onValueChange = { viewModel.setFloatLyricFontSp(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.Opacity, title = "悬浮歌词背景透明度", subtitle = "${(uiState.floatLyricAlpha * 100).toInt()}%", value = uiState.floatLyricAlpha, valueRange = 0.2f..1f, onValueChange = { viewModel.setFloatLyricAlpha(it) }) }
-            item { SettingsItem(icon = Icons.Outlined.ViewColumn, title = "悬浮歌词行数", subtitle = "${uiState.floatLyricLines} 行（点击切换）", onClick = { viewModel.setFloatLyricLines(when (uiState.floatLyricLines) { 1 -> 2; 2 -> 3; else -> 1 }) }) }
-            item { SettingsSwitchItem(icon = Icons.Outlined.Lock, title = "锁定悬浮歌词", subtitle = "锁定后窗口穿透，不拦截触摸操作", checked = uiState.floatLyricLocked, onCheckedChange = { viewModel.setFloatLyricLocked(it) }) }
+            item { SettingsGroupLabel("播放与歌词") }
+            item {
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.GraphicEq,
+                        title = "进度条高潮点",
+                        subtitle = "在进度条上标记歌曲高潮段落",
+                        trailing = { NeriSwitch(checked = uiState.chorusEnabled, onCheckedChange = { viewModel.setChorusEnabled(it) }) }
+                    )
+                    NeriGroupDivider()
+                    NeriSliderRow(
+                        icon = Icons.Outlined.TextFields,
+                        title = "悬浮歌词字号",
+                        subtitle = "${uiState.floatLyricFontSp.toInt()}sp",
+                        value = uiState.floatLyricFontSp,
+                        valueRange = 12f..34f,
+                        onValueChange = { viewModel.setFloatLyricFontSp(it) }
+                    )
+                    NeriSliderRow(
+                        icon = Icons.Outlined.Opacity,
+                        title = "悬浮歌词背景透明度",
+                        subtitle = "${(uiState.floatLyricAlpha * 100).toInt()}%",
+                        value = uiState.floatLyricAlpha,
+                        valueRange = 0.2f..1f,
+                        onValueChange = { viewModel.setFloatLyricAlpha(it) }
+                    )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.ViewColumn,
+                        title = "悬浮歌词行数",
+                        subtitle = "${uiState.floatLyricLines} 行（点击切换）",
+                        showChevron = false,
+                        onClick = { viewModel.setFloatLyricLines(when (uiState.floatLyricLines) { 1 -> 2; 2 -> 3; else -> 1 }) }
+                    )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Lock,
+                        title = "锁定悬浮歌词",
+                        subtitle = "锁定后窗口穿透，不拦截触摸操作",
+                        trailing = { NeriSwitch(checked = uiState.floatLyricLocked, onCheckedChange = { viewModel.setFloatLyricLocked(it) }) }
+                    )
+                }
+            }
 
             // 歌词设置
-            item { SettingsGroupHeader("歌词设置") }
-            item { SettingsSwitchItem(icon = Icons.Outlined.GraphicEq, title = "逐字发光", subtitle = "当前句逐字卡拉OK发光效果（需歌词含逐字时间戳）", checked = uiState.lyricKaraokeEnabled, onCheckedChange = { viewModel.setLyricKaraokeEnabled(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.BlurOn, title = "歌词模糊总体强度", subtitle = "${uiState.lyricBlurAmount.toInt()}", value = uiState.lyricBlurAmount, valueRange = 0f..30f, onValueChange = { viewModel.setLyricBlurAmount(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.BlurOn, title = "当前句模糊", subtitle = "${uiState.lyricBlurCurrent.toInt()}", value = uiState.lyricBlurCurrent, valueRange = 0f..30f, onValueChange = { viewModel.setLyricBlurCurrent(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.BlurOn, title = "隔1句模糊", subtitle = "${uiState.lyricBlurNear.toInt()}", value = uiState.lyricBlurNear, valueRange = 0f..30f, onValueChange = { viewModel.setLyricBlurNear(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.BlurOn, title = "隔2句模糊", subtitle = "${uiState.lyricBlurMid.toInt()}", value = uiState.lyricBlurMid, valueRange = 0f..30f, onValueChange = { viewModel.setLyricBlurMid(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.BlurOn, title = "其余歌词模糊", subtitle = "${uiState.lyricBlurFar.toInt()}", value = uiState.lyricBlurFar, valueRange = 0f..30f, onValueChange = { viewModel.setLyricBlurFar(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.TextFields, title = "歌词字体大小", subtitle = "${uiState.lyricFontSize.toInt()}sp", value = uiState.lyricFontSize, valueRange = 12f..40f, onValueChange = { viewModel.setLyricFontSize(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.Opacity, title = "当前歌词不透明度", subtitle = "${(uiState.lyricAlphaCurrent * 100).toInt()}%", value = uiState.lyricAlphaCurrent, valueRange = 0.3f..1f, onValueChange = { viewModel.setLyricAlphaCurrent(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.Opacity, title = "非当前歌词不透明度", subtitle = "${(uiState.lyricAlphaInactive * 100).toInt()}%", value = uiState.lyricAlphaInactive, valueRange = 0.05f..1f, onValueChange = { viewModel.setLyricAlphaInactive(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.SwapHoriz, title = "歌词水平位移", subtitle = "${uiState.lyricOffsetX.toInt()}dp", value = uiState.lyricOffsetX, valueRange = -80f..80f, onValueChange = { viewModel.setLyricOffsetX(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.SwapVert, title = "歌词垂直位移", subtitle = "${uiState.lyricOffsetY.toInt()}dp", value = uiState.lyricOffsetY, valueRange = -200f..200f, onValueChange = { viewModel.setLyricOffsetY(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.FormatLineSpacing, title = "歌词行间距", subtitle = "${uiState.lyricLineSpacing.toInt()}dp", value = uiState.lyricLineSpacing, valueRange = 2f..48f, onValueChange = { viewModel.setLyricLineSpacing(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.ZoomIn, title = "当前句放大", subtitle = String.format("%.2fx", uiState.lyricScaleCurrent), value = uiState.lyricScaleCurrent, valueRange = 0.8f..1.5f, onValueChange = { viewModel.setLyricScaleCurrent(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.ZoomIn, title = "当前句未亮放大", subtitle = String.format("%.2fx", uiState.lyricScaleInactive), value = uiState.lyricScaleInactive, valueRange = 0.8f..1.3f, onValueChange = { viewModel.setLyricScaleInactive(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.ZoomIn, title = "附近句放大", subtitle = String.format("%.2fx", uiState.lyricScaleNear), value = uiState.lyricScaleNear, valueRange = 0.8f..1.3f, onValueChange = { viewModel.setLyricScaleNear(it) }) }
-            item { SettingsSliderItem(icon = Icons.Outlined.ViewColumn, title = "歌词最大宽度", subtitle = "${(uiState.lyricMaxWidth * 100).toInt()}%", value = uiState.lyricMaxWidth, valueRange = 0.5f..1.0f, onValueChange = { viewModel.setLyricMaxWidth(it) }) }
+            item { SettingsGroupLabel("歌词设置") }
             item {
-                val alignOpts = mapOf("center" to "居中", "left" to "左对齐")
-                SettingsItem(icon = Icons.Outlined.FormatAlignLeft, title = "歌词对齐方式", subtitle = alignOpts[uiState.lyricTextAlign] ?: "居中", onClick = { viewModel.setLyricTextAlign(if (uiState.lyricTextAlign == "center") "left" else "center") })
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.GraphicEq,
+                        title = "逐字发光",
+                        subtitle = "当前句逐字卡拉OK发光效果（需歌词含逐字时间戳）",
+                        trailing = { NeriSwitch(checked = uiState.lyricKaraokeEnabled, onCheckedChange = { viewModel.setLyricKaraokeEnabled(it) }) }
+                    )
+                    NeriSliderRow(icon = Icons.Outlined.BlurOn, title = "歌词模糊总体强度", subtitle = "${uiState.lyricBlurAmount.toInt()}", value = uiState.lyricBlurAmount, valueRange = 0f..30f, onValueChange = { viewModel.setLyricBlurAmount(it) })
+                    NeriSliderRow(icon = Icons.Outlined.BlurOn, title = "当前句模糊", subtitle = "${uiState.lyricBlurCurrent.toInt()}", value = uiState.lyricBlurCurrent, valueRange = 0f..30f, onValueChange = { viewModel.setLyricBlurCurrent(it) })
+                    NeriSliderRow(icon = Icons.Outlined.BlurOn, title = "隔1句模糊", subtitle = "${uiState.lyricBlurNear.toInt()}", value = uiState.lyricBlurNear, valueRange = 0f..30f, onValueChange = { viewModel.setLyricBlurNear(it) })
+                    NeriSliderRow(icon = Icons.Outlined.BlurOn, title = "隔2句模糊", subtitle = "${uiState.lyricBlurMid.toInt()}", value = uiState.lyricBlurMid, valueRange = 0f..30f, onValueChange = { viewModel.setLyricBlurMid(it) })
+                    NeriSliderRow(icon = Icons.Outlined.BlurOn, title = "其余歌词模糊", subtitle = "${uiState.lyricBlurFar.toInt()}", value = uiState.lyricBlurFar, valueRange = 0f..30f, onValueChange = { viewModel.setLyricBlurFar(it) })
+                    NeriSliderRow(icon = Icons.Outlined.TextFields, title = "歌词字体大小", subtitle = "${uiState.lyricFontSize.toInt()}sp", value = uiState.lyricFontSize, valueRange = 12f..40f, onValueChange = { viewModel.setLyricFontSize(it) })
+                    NeriSliderRow(icon = Icons.Outlined.Opacity, title = "当前歌词不透明度", subtitle = "${(uiState.lyricAlphaCurrent * 100).toInt()}%", value = uiState.lyricAlphaCurrent, valueRange = 0.3f..1f, onValueChange = { viewModel.setLyricAlphaCurrent(it) })
+                    NeriSliderRow(icon = Icons.Outlined.Opacity, title = "非当前歌词不透明度", subtitle = "${(uiState.lyricAlphaInactive * 100).toInt()}%", value = uiState.lyricAlphaInactive, valueRange = 0.05f..1f, onValueChange = { viewModel.setLyricAlphaInactive(it) })
+                    NeriSliderRow(icon = Icons.Outlined.SwapHoriz, title = "歌词水平位移", subtitle = "${uiState.lyricOffsetX.toInt()}dp", value = uiState.lyricOffsetX, valueRange = -80f..80f, onValueChange = { viewModel.setLyricOffsetX(it) })
+                    NeriSliderRow(icon = Icons.Outlined.SwapVert, title = "歌词垂直位移", subtitle = "${uiState.lyricOffsetY.toInt()}dp", value = uiState.lyricOffsetY, valueRange = -200f..200f, onValueChange = { viewModel.setLyricOffsetY(it) })
+                    NeriSliderRow(icon = Icons.Outlined.FormatLineSpacing, title = "歌词行间距", subtitle = "${uiState.lyricLineSpacing.toInt()}dp", value = uiState.lyricLineSpacing, valueRange = 2f..48f, onValueChange = { viewModel.setLyricLineSpacing(it) })
+                    NeriSliderRow(icon = Icons.Outlined.ZoomIn, title = "当前句放大", subtitle = String.format("%.2fx", uiState.lyricScaleCurrent), value = uiState.lyricScaleCurrent, valueRange = 0.8f..1.5f, onValueChange = { viewModel.setLyricScaleCurrent(it) })
+                    NeriSliderRow(icon = Icons.Outlined.ZoomIn, title = "当前句未亮放大", subtitle = String.format("%.2fx", uiState.lyricScaleInactive), value = uiState.lyricScaleInactive, valueRange = 0.8f..1.3f, onValueChange = { viewModel.setLyricScaleInactive(it) })
+                    NeriSliderRow(icon = Icons.Outlined.ZoomIn, title = "附近句放大", subtitle = String.format("%.2fx", uiState.lyricScaleNear), value = uiState.lyricScaleNear, valueRange = 0.8f..1.3f, onValueChange = { viewModel.setLyricScaleNear(it) })
+                    NeriSliderRow(icon = Icons.Outlined.ViewColumn, title = "歌词最大宽度", subtitle = "${(uiState.lyricMaxWidth * 100).toInt()}%", value = uiState.lyricMaxWidth, valueRange = 0.5f..1.0f, onValueChange = { viewModel.setLyricMaxWidth(it) })
+                    NeriGroupDivider()
+                    val alignOpts = mapOf("center" to "居中", "left" to "左对齐")
+                    NeriSettingRow(
+                        icon = Icons.Outlined.FormatAlignLeft,
+                        title = "歌词对齐方式",
+                        subtitle = alignOpts[uiState.lyricTextAlign] ?: "居中",
+                        showChevron = false,
+                        onClick = { viewModel.setLyricTextAlign(if (uiState.lyricTextAlign == "center") "left" else "center") }
+                    )
+                }
             }
 
             // 动画设置
-            item { SettingsGroupHeader("动画设置") }
-            item { SettingsSwitchItem(icon = Icons.Outlined.SportsBaseball, title = "启用回弹动画", subtitle = "关闭后所有动画使用线性过渡", checked = uiState.springEnabled, onCheckedChange = { viewModel.setSpringEnabled(it) }) }
-            if (uiState.springEnabled) {
-                item { SettingsSliderItem(icon = Icons.Outlined.Timeline, title = "回弹阻尼", subtitle = String.format("%.1f", uiState.springDamping), value = uiState.springDamping, valueRange = 0.3f..2f, onValueChange = { viewModel.setSpringDamping(it) }) }
-                item { SettingsSliderItem(icon = Icons.Outlined.Tune, title = "回弹刚度", subtitle = String.format("%.0f", uiState.springStiffness), value = uiState.springStiffness, valueRange = 50f..500f, onValueChange = { viewModel.setSpringStiffness(it) }) }
-                item {
-                    TextButton(onClick = { viewModel.resetSpringAnimationDefaults() }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        Icon(Icons.Filled.Restore, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("恢复动画默认值", style = MaterialTheme.typography.labelSmall)
+            item { SettingsGroupLabel("动画设置") }
+            item {
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.SportsBaseball,
+                        title = "启用回弹动画",
+                        subtitle = "关闭后所有动画使用线性过渡",
+                        trailing = { NeriSwitch(checked = uiState.springEnabled, onCheckedChange = { viewModel.setSpringEnabled(it) }) }
+                    )
+                    if (uiState.springEnabled) {
+                        NeriSliderRow(icon = Icons.Outlined.Timeline, title = "回弹阻尼", subtitle = String.format("%.1f", uiState.springDamping), value = uiState.springDamping, valueRange = 0.3f..2f, onValueChange = { viewModel.setSpringDamping(it) })
+                        NeriSliderRow(icon = Icons.Outlined.Tune, title = "回弹刚度", subtitle = String.format("%.0f", uiState.springStiffness), value = uiState.springStiffness, valueRange = 50f..500f, onValueChange = { viewModel.setSpringStiffness(it) })
+                        TextButton(
+                            onClick = { viewModel.resetSpringAnimationDefaults() },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Filled.Restore, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("恢复动画默认值", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
 
             // 外观设置
-            item { SettingsGroupHeader("外观设置") }
-            item { SettingsItem(icon = Icons.Outlined.Palette, title = "主题色", subtitle = if (uiState.useDynamicColor) "动态取色" else "自定义", onClick = { showThemeDialog = true }) }
+            item { SettingsGroupLabel("外观设置") }
             item {
-                SettingsClickableItem(icon = Icons.Outlined.DarkMode, title = "深色模式",
-                    subtitle = when (uiState.themeMode) { ThemeMode.SYSTEM -> "跟随系统"; ThemeMode.LIGHT -> "浅色"; ThemeMode.DARK -> "深色" }) {
-                    when (uiState.themeMode) { ThemeMode.SYSTEM -> viewModel.setThemeMode(ThemeMode.LIGHT); ThemeMode.LIGHT -> viewModel.setThemeMode(ThemeMode.DARK); ThemeMode.DARK -> viewModel.setThemeMode(ThemeMode.SYSTEM) }
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Palette,
+                        title = "主题色",
+                        subtitle = if (uiState.useDynamicColor) "动态取色" else "自定义",
+                        onClick = { showThemeDialog = true }
+                    )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.DarkMode,
+                        title = "深色模式",
+                        subtitle = when (uiState.themeMode) { ThemeMode.SYSTEM -> "跟随系统"; ThemeMode.LIGHT -> "浅色"; ThemeMode.DARK -> "深色" },
+                        showChevron = false,
+                        onClick = {
+                            when (uiState.themeMode) { ThemeMode.SYSTEM -> viewModel.setThemeMode(ThemeMode.LIGHT); ThemeMode.LIGHT -> viewModel.setThemeMode(ThemeMode.DARK); ThemeMode.DARK -> viewModel.setThemeMode(ThemeMode.SYSTEM) }
+                        }
+                    )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Image,
+                        title = "播放器背景图",
+                        subtitle = if (uiState.backgroundImagePath.isNotBlank()) "已设置" else "未设置",
+                        onClick = { showBgDialog = true }
+                    )
                 }
             }
-            item { SettingsItem(icon = Icons.Outlined.Image, title = "播放器背景图", subtitle = if (uiState.backgroundImagePath.isNotBlank()) "已设置" else "未设置", onClick = { showBgDialog = true }) }
-            item { Spacer(Modifier.height(32.dp)) }
         }
     }
 
@@ -303,7 +440,7 @@ private fun PersonalizationPage(uiState: SettingsUiState, viewModel: SettingsVie
     }
 
     if (showPageTransitionDialog) SimpleSelectDialog("页面过渡动画", listOf("slide" to "滑动", "fade" to "淡入淡出", "scale" to "缩放", "default" to "默认"), uiState.pageTransition, onSelect = { viewModel.setPageTransition(it); showPageTransitionDialog = false }, onDismiss = { showPageTransitionDialog = false })
-    if (showThemeDialog) ThemeDialog(useDynamicColor = uiState.useDynamicColor, onToggleDynamic = { viewModel.setUseDynamicColor(it) }, onSelectColor = { viewModel.setSeedColor(it) }, onDismiss = { showThemeDialog = false })
+    if (showThemeDialog) ThemeDialog(useDynamicColor = uiState.useDynamicColor, seedColor = uiState.seedColor, onToggleDynamic = { viewModel.setUseDynamicColor(it) }, onSelectColor = { viewModel.setSeedColor(it) }, onDismiss = { showThemeDialog = false })
     if (showBgDialog) BackgroundImageDialog(
         currentPath = uiState.backgroundImagePath,
         currentOpacity = uiState.backgroundImageOpacity,
@@ -335,51 +472,103 @@ private fun AccountPage(uiState: SettingsUiState, viewModel: SettingsViewModel, 
         }
     }
 
+    val tokens = LocalNeriDesign.current
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-            Text("账号设置", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-        }
-        LazyColumn(Modifier.weight(1f)) {
-            item { SettingsGroupHeader("账号管理") }
-            item { SettingsItem(icon = Icons.Outlined.AccountCircle, title = "哔哩哔哩账号", subtitle = if (uiState.isLoggedIn) uiState.userInfo?.let { "${it.nickname} (Lv.${it.level})" } ?: "已登录" else "未登录", onClick = { showCookieDialog = true }) }
-            item { SettingsItem(icon = Icons.Outlined.MusicNote, title = "网易云音乐", subtitle = if (uiState.netseaseLoggedIn) uiState.neteaseNickname.ifBlank { "已登录" } else "未登录", onClick = { viewModel.showNeteaseLogin() }) }
+        SettingsPageHeader(title = "账号设置", onBack = onBack)
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = tokens.pageHorizontalPadding, end = tokens.pageHorizontalPadding, top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing)
+        ) {
+            item { SettingsGroupLabel("账号管理") }
+            item {
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.AccountCircle,
+                        title = "哔哩哔哩账号",
+                        subtitle = if (uiState.isLoggedIn) uiState.userInfo?.let { "${it.nickname} (Lv.${it.level})" } ?: "已登录" else "未登录",
+                        onClick = { showCookieDialog = true }
+                    )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.MusicNote,
+                        title = "网易云音乐",
+                        subtitle = if (uiState.netseaseLoggedIn) uiState.neteaseNickname.ifBlank { "已登录" } else "未登录",
+                        onClick = { viewModel.showNeteaseLogin() }
+                    )
 
-            if (uiState.netseaseLoggedIn) {
-                item {
-                    Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()) {
-                        if (uiState.neteaseAvatar.isNotBlank()) com.bilimusic.ui.components.BiliAsyncImage(model = uiState.neteaseAvatar, contentDescription = "头像", modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape))
-                        else Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, Modifier.size(20.dp)) }
-                        Spacer(Modifier.width(12.dp))
-                        Column { Text(uiState.neteaseNickname, style = MaterialTheme.typography.titleSmall); Text("网易云音乐", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (uiState.netseaseLoggedIn) {
+                        NeriGroupDivider()
+                        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth()) {
+                            if (uiState.neteaseAvatar.isNotBlank()) com.bilimusic.ui.components.BiliAsyncImage(model = uiState.neteaseAvatar, contentDescription = "头像", modifier = Modifier.size(40.dp).clip(CircleShape))
+                            else Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) }
+                            Spacer(Modifier.width(12.dp))
+                            Column { Text(uiState.neteaseNickname, style = MaterialTheme.typography.titleSmall); Text("网易云音乐", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                        NeriGroupDivider()
+                        var showNeteasePlaylistImport by remember { mutableStateOf(false) }
+                        NeriSettingRow(
+                            icon = Icons.Outlined.QueueMusic,
+                            title = "导入网易云歌单",
+                            subtitle = "将网易云歌单导入为本地歌单",
+                            onClick = { showNeteasePlaylistImport = true }
+                        )
+                        if (showNeteasePlaylistImport) NeteasePlaylistImportDialog(onDismiss = { showNeteasePlaylistImport = false }, viewModel = viewModel)
                     }
-                }
-                item {
-                    var showNeteasePlaylistImport by remember { mutableStateOf(false) }
-                    SettingsItem(icon = Icons.Outlined.QueueMusic, title = "导入网易云歌单", subtitle = "将网易云歌单导入为本地歌单", onClick = { showNeteasePlaylistImport = true })
-                    if (showNeteasePlaylistImport) NeteasePlaylistImportDialog(onDismiss = { showNeteasePlaylistImport = false }, viewModel = viewModel)
                 }
             }
 
             if (uiState.isLoggedIn && uiState.userInfo != null) {
                 item {
-                    Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()) {
-                        if (uiState.userInfo!!.avatar.isNotBlank()) com.bilimusic.ui.components.BiliAsyncImage(model = uiState.userInfo!!.avatar, contentDescription = "头像", modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape))
-                        Spacer(Modifier.width(12.dp))
-                        Column { Text(uiState.userInfo!!.nickname, style = MaterialTheme.typography.titleSmall); Text("UID: ${uiState.userInfo!!.uid}  Lv.${uiState.userInfo!!.level}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    NeriGroupCard {
+                        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth()) {
+                            if (uiState.userInfo!!.avatar.isNotBlank()) com.bilimusic.ui.components.BiliAsyncImage(model = uiState.userInfo!!.avatar, contentDescription = "头像", modifier = Modifier.size(40.dp).clip(CircleShape))
+                            Spacer(Modifier.width(12.dp))
+                            Column { Text(uiState.userInfo!!.nickname, style = MaterialTheme.typography.titleSmall); Text("UID: ${uiState.userInfo!!.uid}  Lv.${uiState.userInfo!!.level}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
                     }
                 }
             }
             if (uiState.isLoggedIn) {
-                item { SettingsItem(icon = Icons.Outlined.Bookmark, title = "导入收藏夹", subtitle = "将哔哩哔哩收藏夹导入为歌单", onClick = { viewModel.loadFavoriteFolders(); showFolderSelectDialog = true }) }
-                item { SettingsItem(icon = Icons.Outlined.History, title = "同步B站播放历史", subtitle = "将哔哩哔哩观看/收听记录导入为本地歌单", onClick = { showHistoryCountDialog = true }) }
-                item { SettingsItem(icon = Icons.AutoMirrored.Outlined.Logout, title = "退出登录", subtitle = "清除Cookie", onClick = { viewModel.logoutBilibili() }) }
+                item {
+                    NeriGroupCard {
+                        NeriSettingRow(
+                            icon = Icons.Outlined.Bookmark,
+                            title = "导入收藏夹",
+                            subtitle = "将哔哩哔哩收藏夹导入为歌单",
+                            onClick = { viewModel.loadFavoriteFolders(); showFolderSelectDialog = true }
+                        )
+                        NeriGroupDivider()
+                        NeriSettingRow(
+                            icon = Icons.Outlined.History,
+                            title = "同步B站播放历史",
+                            subtitle = "将哔哩哔哩观看/收听记录导入为本地歌单",
+                            onClick = { showHistoryCountDialog = true }
+                        )
+                        NeriGroupDivider()
+                        NeriSettingRow(
+                            icon = Icons.AutoMirrored.Outlined.Logout,
+                            title = "退出登录",
+                            subtitle = "清除Cookie",
+                            onClick = { viewModel.logoutBilibili() }
+                        )
+                    }
+                }
             }
 
             // 导入本地音乐（也放在账号这边，或者也可以放在下载设置）
-            item { SettingsGroupHeader("音乐管理") }
-            item { SettingsItem(icon = Icons.Outlined.LibraryMusic, title = "导入本地音乐", subtitle = if (uiState.isImportingLocal) "导入中..." else "扫描设备中的音乐文件", onClick = { viewModel.importLocalMusic() }, enabled = !uiState.isImportingLocal) }
-            item { Spacer(Modifier.height(32.dp)) }
+            item { SettingsGroupLabel("音乐管理") }
+            item {
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.LibraryMusic,
+                        title = "导入本地音乐",
+                        subtitle = if (uiState.isImportingLocal) "导入中..." else "扫描设备中的音乐文件",
+                        onClick = { viewModel.importLocalMusic() },
+                        enabled = !uiState.isImportingLocal
+                    )
+                }
+            }
         }
     }
 
@@ -398,7 +587,8 @@ private fun AccountPage(uiState: SettingsUiState, viewModel: SettingsViewModel, 
         var countText by remember { mutableStateOf("200") }
         AlertDialog(
             onDismissRequest = { showHistoryCountDialog = false },
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = LocalNeriDesign.current.dialogShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("同步播放历史") },
             text = {
                 Column {
@@ -435,31 +625,47 @@ private fun DownloadPage(uiState: SettingsUiState, viewModel: SettingsViewModel,
         if (uri != null) { viewModel.setDownloadPath(uri.path?.replace("/tree/primary:", "/storage/emulated/0/") ?: "") }
     }
 
+    val tokens = LocalNeriDesign.current
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-            Text("下载设置", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-        }
-        LazyColumn(Modifier.weight(1f)) {
-            item { SettingsGroupHeader("下载设置") }
-            item { SettingsItem(icon = Icons.Outlined.Folder, title = "下载位置", subtitle = uiState.downloadPath.ifBlank { "Music/BiliMusic" }, onClick = { launcher.launch(null) }) }
-            if (uiState.downloadPath.isNotBlank()) {
-                item {
-                    Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(uiState.downloadPath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { viewModel.setDownloadPath("") }) { Text("恢复默认", style = MaterialTheme.typography.labelSmall) }
+        SettingsPageHeader(title = "下载设置", onBack = onBack)
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = tokens.pageHorizontalPadding, end = tokens.pageHorizontalPadding, top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing)
+        ) {
+            item { SettingsGroupLabel("下载设置") }
+            item {
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Folder,
+                        title = "下载位置",
+                        subtitle = uiState.downloadPath.ifBlank { "Music/BiliMusic" },
+                        onClick = { launcher.launch(null) }
+                    )
+                    if (uiState.downloadPath.isNotBlank()) {
+                        NeriGroupDivider()
+                        Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(uiState.downloadPath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { viewModel.setDownloadPath("") }) { Text("恢复默认", style = MaterialTheme.typography.labelSmall) }
+                        }
                     }
+                    NeriSliderRow(
+                        icon = Icons.Outlined.Speed,
+                        title = "下载线程数",
+                        subtitle = "${uiState.downloadThreadCount}",
+                        value = uiState.downloadThreadCount.toFloat(),
+                        valueRange = 1f..5f,
+                        onValueChange = { viewModel.setDownloadThreadCount(it.toInt()) }
+                    )
                 }
             }
-            item { SettingsSliderItem(icon = Icons.Outlined.Speed, title = "下载线程数", subtitle = "${uiState.downloadThreadCount}", value = uiState.downloadThreadCount.toFloat(), valueRange = 1f..5f, onValueChange = { viewModel.setDownloadThreadCount(it.toInt()) }) }
-            item { SettingsGroupHeader("自动缓存") }
+            item { SettingsGroupLabel("自动缓存") }
             item {
                 var countText by remember { mutableStateOf(uiState.cacheCount.toString()) }
                 var showCacheList by remember { mutableStateOf(false) }
                 var showClearConfirm by remember { mutableStateOf(false) }
 
-                // Expressive：缓存数量设置卡片
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).settingsCardContainer()) {
+                NeriGroupCard {
                     ListItem(
                         headlineContent = { Text("最大缓存数量", style = MaterialTheme.typography.bodyLarge) },
                         supportingContent = { Text(if (uiState.cacheCount == 0) "关闭" else "${uiState.cacheCount} 首", color = MaterialTheme.colorScheme.onSurfaceVariant) },
@@ -483,107 +689,114 @@ private fun DownloadPage(uiState: SettingsUiState, viewModel: SettingsViewModel,
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
-                }
 
-                // 缓存列表
-                val sizeText = when {
-                    uiState.cacheTotalSize >= 1024*1024 -> String.format("%.1f MB", uiState.cacheTotalSize / (1024.0 * 1024.0))
-                    uiState.cacheTotalSize >= 1024 -> String.format("%.1f KB", uiState.cacheTotalSize / 1024.0)
-                    uiState.cacheTotalSize > 0 -> "${uiState.cacheTotalSize} B"
-                    else -> "无缓存"
-                }
-                SettingsItem(
-                    icon = Icons.Outlined.Storage,
-                    title = "缓存列表",
-                    subtitle = "${uiState.cachedSongs.size} 首 · $sizeText",
-                    onClick = {
-                        viewModel.loadCacheList()
-                        showCacheList = true
+                    // 缓存列表
+                    val sizeText = when {
+                        uiState.cacheTotalSize >= 1024*1024 -> String.format("%.1f MB", uiState.cacheTotalSize / (1024.0 * 1024.0))
+                        uiState.cacheTotalSize >= 1024 -> String.format("%.1f KB", uiState.cacheTotalSize / 1024.0)
+                        uiState.cacheTotalSize > 0 -> "${uiState.cacheTotalSize} B"
+                        else -> "无缓存"
                     }
-                )
-
-                SettingsItem(icon = Icons.Outlined.Delete, title = "清除所有缓存", subtitle = "仅清除自动缓存，不影响手动下载", onClick = { showClearConfirm = true })
-
-                // 清除确认
-                if (showClearConfirm) {
-                    AlertDialog(
-                        onDismissRequest = { showClearConfirm = false },
-                        shape = MaterialTheme.shapes.extraLarge,
-                        title = { Text("清除缓存") },
-                        text = { Text("确定要删除所有自动缓存的音频文件吗？手动下载的文件不受影响。") },
-                        confirmButton = {
-                            TextButton(onClick = { viewModel.clearCache(); showClearConfirm = false }) { Text("确定", color = MaterialTheme.colorScheme.error) }
-                        },
-                        dismissButton = { TextButton(onClick = { showClearConfirm = false }) { Text("取消") } }
-                    )
-                }
-
-                // 缓存列表弹窗
-                if (showCacheList) {
-                    AlertDialog(
-                        onDismissRequest = { showCacheList = false },
-                        shape = MaterialTheme.shapes.extraLarge,
-                        title = {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("缓存列表 (${uiState.cachedSongs.size} 首)")
-                                Text(sizeText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                        text = {
-                            if (uiState.cachedSongs.isEmpty()) {
-                                Text("暂无缓存", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else {
-                                LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                                    items(uiState.cachedSongs.size, key = { uiState.cachedSongs[it].songId }) { i ->
-                                        val cs = uiState.cachedSongs[i]
-                                        ListItem(
-                                            headlineContent = { Text(cs.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                            supportingContent = {
-                                                val fsize = java.io.File(cs.url ?: "").let { f ->
-                                                    if (f.exists()) {
-                                                        when {
-                                                            f.length() >= 1024*1024 -> String.format("%.1f MB", f.length() / (1024.0 * 1024.0))
-                                                            f.length() >= 1024 -> String.format("%.1f KB", f.length() / 1024.0)
-                                                            else -> "${f.length()} B"
-                                                        }
-                                                    } else "已删除"
-                                                }
-                                                Text("${cs.artist} · $fsize", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            },
-                                            leadingContent = {
-                                                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                            },
-                                            trailingContent = {
-                                                IconButton(onClick = { viewModel.deleteCachedSong(cs.songId, cs.url) }) {
-                                                    Icon(Icons.Outlined.Delete, "删除", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
-                                                }
-                                            },
-                                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                            modifier = Modifier.clickable { viewModel.playCachedSong(i) }
-                                        )
-                                    }
-                                }
-                            }
-                        },
-                        confirmButton = { TextButton(onClick = { showCacheList = false }) { Text("关闭") } },
-                        dismissButton = if (uiState.cachedSongs.isNotEmpty()) {
-                            {
-                                var confirmDeleteAll by remember { mutableStateOf(false) }
-                                if (confirmDeleteAll) {
-                                    Text("确定清除全部？", color = MaterialTheme.colorScheme.error)
-                                    TextButton(onClick = { viewModel.clearCache(); showCacheList = false }) { Text("确定") }
-                                } else {
-                                    TextButton(onClick = { confirmDeleteAll = true }) { Text("一键清除", color = MaterialTheme.colorScheme.error) }
-                                    TextButton(onClick = { showCacheList = false }) { Text("关闭") }
-                                }
-                            }
-                        } else {
-                            null
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Storage,
+                        title = "缓存列表",
+                        subtitle = "${uiState.cachedSongs.size} 首 · $sizeText",
+                        onClick = {
+                            viewModel.loadCacheList()
+                            showCacheList = true
                         }
                     )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Delete,
+                        title = "清除所有缓存",
+                        subtitle = "仅清除自动缓存，不影响手动下载",
+                        onClick = { showClearConfirm = true }
+                    )
+
+                    // 清除确认
+                    if (showClearConfirm) {
+                        AlertDialog(
+                            onDismissRequest = { showClearConfirm = false },
+                            shape = LocalNeriDesign.current.dialogShape,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            title = { Text("清除缓存") },
+                            text = { Text("确定要删除所有自动缓存的音频文件吗？手动下载的文件不受影响。") },
+                            confirmButton = {
+                                TextButton(onClick = { viewModel.clearCache(); showClearConfirm = false }) { Text("确定", color = MaterialTheme.colorScheme.error) }
+                            },
+                            dismissButton = { TextButton(onClick = { showClearConfirm = false }) { Text("取消") } }
+                        )
+                    }
+
+                    // 缓存列表弹窗
+                    if (showCacheList) {
+                        AlertDialog(
+                            onDismissRequest = { showCacheList = false },
+                            shape = LocalNeriDesign.current.dialogShape,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            title = {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("缓存列表 (${uiState.cachedSongs.size} 首)")
+                                    Text(sizeText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            text = {
+                                if (uiState.cachedSongs.isEmpty()) {
+                                    Text("暂无缓存", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else {
+                                    LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                                        items(uiState.cachedSongs.size, key = { uiState.cachedSongs[it].songId }) { i ->
+                                            val cs = uiState.cachedSongs[i]
+                                            ListItem(
+                                                headlineContent = { Text(cs.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                                supportingContent = {
+                                                    val fsize = java.io.File(cs.url ?: "").let { f ->
+                                                        if (f.exists()) {
+                                                            when {
+                                                                f.length() >= 1024*1024 -> String.format("%.1f MB", f.length() / (1024.0 * 1024.0))
+                                                                f.length() >= 1024 -> String.format("%.1f KB", f.length() / 1024.0)
+                                                                else -> "${f.length()} B"
+                                                            }
+                                                        } else "已删除"
+                                                    }
+                                                    Text("${cs.artist} · $fsize", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                },
+                                                leadingContent = {
+                                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                                },
+                                                trailingContent = {
+                                                    IconButton(onClick = { viewModel.deleteCachedSong(cs.songId, cs.url) }) {
+                                                        Icon(Icons.Outlined.Delete, "删除", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                                                    }
+                                                },
+                                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                                modifier = Modifier.clickable { viewModel.playCachedSong(i) }
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            confirmButton = { TextButton(onClick = { showCacheList = false }) { Text("关闭") } },
+                            dismissButton = if (uiState.cachedSongs.isNotEmpty()) {
+                                {
+                                    var confirmDeleteAll by remember { mutableStateOf(false) }
+                                    if (confirmDeleteAll) {
+                                        Text("确定清除全部？", color = MaterialTheme.colorScheme.error)
+                                        TextButton(onClick = { viewModel.clearCache(); showCacheList = false }) { Text("确定") }
+                                    } else {
+                                        TextButton(onClick = { confirmDeleteAll = true }) { Text("一键清除", color = MaterialTheme.colorScheme.error) }
+                                        TextButton(onClick = { showCacheList = false }) { Text("关闭") }
+                                    }
+                                }
+                            } else {
+                                null
+                            }
+                        )
+                    }
                 }
             }
-            item { Spacer(Modifier.height(32.dp)) }
         }
     }
 }
@@ -593,24 +806,61 @@ private fun DownloadPage(uiState: SettingsUiState, viewModel: SettingsViewModel,
 private fun SearchPage(uiState: SettingsUiState, viewModel: SettingsViewModel, onBack: () -> Unit) {
     var showSearchSortDialog by remember { mutableStateOf(false) }
 
+    val tokens = LocalNeriDesign.current
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-            Text("搜索设置", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-        }
-        LazyColumn(Modifier.weight(1f)) {
-            item { SettingsGroupHeader("搜索") }
-            item { SettingsItem(icon = Icons.Outlined.Sort, title = "排序方式", subtitle = searchSortDisplay(uiState.searchSort), onClick = { showSearchSortDialog = true }) }
-            item { SettingsGroupHeader("搜索筛选") }
-            item { SettingsSwitchItem(icon = Icons.Outlined.FilterList, title = "过滤超长视频", subtitle = "默认隐藏10分钟以上的视频", checked = uiState.filterLongVideos, onCheckedChange = { viewModel.setFilterLongVideos(it) }) }
-            item { SettingsSwitchItem(icon = Icons.Outlined.Loop, title = "过滤\"循环\"标题", subtitle = "默认隐藏标题含\"循环\"的视频", checked = uiState.filterLoopTitle, onCheckedChange = { viewModel.setFilterLoopTitle(it) }) }
+        SettingsPageHeader(title = "搜索设置", onBack = onBack)
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = tokens.pageHorizontalPadding, end = tokens.pageHorizontalPadding, top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing)
+        ) {
+            item { SettingsGroupLabel("搜索") }
             item {
-                var showKwDialog by remember { mutableStateOf(false) }
-                var kwText by remember { mutableStateOf(uiState.filterKeywords) }
-                SettingsItem(icon = Icons.Outlined.Block, title = "自定义过滤词", subtitle = if (uiState.filterKeywords.isBlank()) "点击设置，用|分隔多个词" else uiState.filterKeywords, onClick = { kwText = uiState.filterKeywords; showKwDialog = true })
-                if (showKwDialog) AlertDialog(onDismissRequest = { showKwDialog = false }, shape = MaterialTheme.shapes.extraLarge, title = { Text("自定义过滤词") }, text = { OutlinedTextField(value = kwText, onValueChange = { kwText = it }, label = { Text("过滤词（|分隔）") }, modifier = Modifier.fillMaxWidth()) }, confirmButton = { TextButton(onClick = { viewModel.setFilterKeywords(kwText); showKwDialog = false }) { Text("确定") } }, dismissButton = { TextButton(onClick = { showKwDialog = false }) { Text("取消") } })
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Sort,
+                        title = "排序方式",
+                        subtitle = searchSortDisplay(uiState.searchSort),
+                        onClick = { showSearchSortDialog = true }
+                    )
+                }
             }
-            item { Spacer(Modifier.height(32.dp)) }
+            item { SettingsGroupLabel("搜索筛选") }
+            item {
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.FilterList,
+                        title = "过滤超长视频",
+                        subtitle = "默认隐藏10分钟以上的视频",
+                        trailing = { NeriSwitch(checked = uiState.filterLongVideos, onCheckedChange = { viewModel.setFilterLongVideos(it) }) }
+                    )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Loop,
+                        title = "过滤\"循环\"标题",
+                        subtitle = "默认隐藏标题含\"循环\"的视频",
+                        trailing = { NeriSwitch(checked = uiState.filterLoopTitle, onCheckedChange = { viewModel.setFilterLoopTitle(it) }) }
+                    )
+                    NeriGroupDivider()
+                    var showKwDialog by remember { mutableStateOf(false) }
+                    var kwText by remember { mutableStateOf(uiState.filterKeywords) }
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Block,
+                        title = "自定义过滤词",
+                        subtitle = if (uiState.filterKeywords.isBlank()) "点击设置，用|分隔多个词" else uiState.filterKeywords,
+                        onClick = { kwText = uiState.filterKeywords; showKwDialog = true }
+                    )
+                    if (showKwDialog) AlertDialog(
+                        onDismissRequest = { showKwDialog = false },
+                        shape = LocalNeriDesign.current.dialogShape,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        title = { Text("自定义过滤词") },
+                        text = { OutlinedTextField(value = kwText, onValueChange = { kwText = it }, label = { Text("过滤词（|分隔）") }, modifier = Modifier.fillMaxWidth()) },
+                        confirmButton = { TextButton(onClick = { viewModel.setFilterKeywords(kwText); showKwDialog = false }) { Text("确定") } },
+                        dismissButton = { TextButton(onClick = { showKwDialog = false }) { Text("取消") } }
+                    )
+                }
+            }
         }
     }
 
@@ -622,17 +872,25 @@ private fun SearchPage(uiState: SettingsUiState, viewModel: SettingsViewModel, o
 private fun SleepTimerPage(uiState: SettingsUiState, viewModel: SettingsViewModel, onBack: () -> Unit) {
     var showTimerDialog by remember { mutableStateOf(false) }
 
+    val tokens = LocalNeriDesign.current
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-            Text("定时关闭", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-        }
-        LazyColumn(Modifier.weight(1f)) {
-            item { SettingsGroupHeader("定时关闭") }
+        SettingsPageHeader(title = "定时关闭", onBack = onBack)
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = tokens.pageHorizontalPadding, end = tokens.pageHorizontalPadding, top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing)
+        ) {
+            item { SettingsGroupLabel("定时关闭") }
             item {
-                SettingsItem(icon = Icons.Outlined.Timer, title = "定时关闭", subtitle = if (uiState.isTimerActive) { val m = uiState.sleepTimerRemaining / 60000; val s = (uiState.sleepTimerRemaining % 60000) / 1000; "剩余 ${String.format("%02d:%02d", m, s)}" } else "关闭", onClick = { showTimerDialog = true })
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Timer,
+                        title = "定时关闭",
+                        subtitle = if (uiState.isTimerActive) { val m = uiState.sleepTimerRemaining / 60000; val s = (uiState.sleepTimerRemaining % 60000) / 1000; "剩余 ${String.format("%02d:%02d", m, s)}" } else "关闭",
+                        onClick = { showTimerDialog = true }
+                    )
+                }
             }
-            item { Spacer(Modifier.height(32.dp)) }
         }
     }
 
@@ -645,39 +903,67 @@ private fun AboutPage(uiState: SettingsUiState, viewModel: SettingsViewModel, on
     var showAboutDialog by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
 
+    val tokens = LocalNeriDesign.current
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-            Text("关于", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-        }
-        LazyColumn(Modifier.weight(1f)) {
-            item { SettingsGroupHeader("关于") }
-            item { SettingsItem(icon = Icons.Outlined.Info, title = "关于 BiliMusic", subtitle = "v2.0.0", onClick = { showAboutDialog = true }) }
-
-            // 更新
-            item { SettingsGroupHeader("更新") }
-            item { SettingsSwitchItem(icon = Icons.Outlined.Update, title = "启动时检查更新", subtitle = "启动应用后自动检查新版本", checked = uiState.updateCheckOnStart, onCheckedChange = { viewModel.setUpdateCheckOnStart(it) }) }
-            item { SettingsItem(icon = Icons.Outlined.Refresh, title = "立即检查更新", subtitle = "检查 GitHub 上的最新版本", onClick = { viewModel.checkUpdate(manual = true) }) }
-
-            // 伪装图标
-            item { SettingsGroupHeader("伪装图标") }
-            val disguiseOptions = listOf(
-                DisguiseIds.DEFAULT to "默认图标",
-                DisguiseIds.CALCULATOR to "计算器",
-                DisguiseIds.NOTEBOOK to "记事本",
-                DisguiseIds.WEATHER to "天气"
-            )
-            disguiseOptions.forEach { (id, label) ->
-                item {
-                    SettingsItem(
-                        icon = Icons.Outlined.Apps,
-                        title = label,
-                        subtitle = if (uiState.disguiseAlias == id) "当前使用（切换后可能需重启桌面图标）" else null,
-                        onClick = { viewModel.setDisguise(id) }
+        SettingsPageHeader(title = "关于", onBack = onBack)
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = tokens.pageHorizontalPadding, end = tokens.pageHorizontalPadding, top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing)
+        ) {
+            item { SettingsGroupLabel("关于") }
+            item {
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Info,
+                        title = "关于 BiliMusic",
+                        subtitle = "v2.0.0",
+                        onClick = { showAboutDialog = true }
                     )
                 }
             }
-            item { Spacer(Modifier.height(32.dp)) }
+
+            // 更新
+            item { SettingsGroupLabel("更新") }
+            item {
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Update,
+                        title = "启动时检查更新",
+                        subtitle = "启动应用后自动检查新版本",
+                        trailing = { NeriSwitch(checked = uiState.updateCheckOnStart, onCheckedChange = { viewModel.setUpdateCheckOnStart(it) }) }
+                    )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Refresh,
+                        title = "立即检查更新",
+                        subtitle = "检查 GitHub 上的最新版本",
+                        onClick = { viewModel.checkUpdate(manual = true) }
+                    )
+                }
+            }
+
+            // 伪装图标
+            item { SettingsGroupLabel("伪装图标") }
+            item {
+                NeriGroupCard {
+                    val disguiseOptions = listOf(
+                        DisguiseIds.DEFAULT to "默认图标",
+                        DisguiseIds.CALCULATOR to "计算器",
+                        DisguiseIds.NOTEBOOK to "记事本",
+                        DisguiseIds.WEATHER to "天气"
+                    )
+                    disguiseOptions.forEachIndexed { index, (id, label) ->
+                        if (index > 0) NeriGroupDivider()
+                        NeriSettingRow(
+                            icon = Icons.Outlined.Apps,
+                            title = label,
+                            subtitle = if (uiState.disguiseAlias == id) "当前使用（切换后可能需重启桌面图标）" else null,
+                            onClick = { viewModel.setDisguise(id) }
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -692,7 +978,8 @@ private fun AboutPage(uiState: SettingsUiState, viewModel: SettingsViewModel, on
     if (showAboutDialog) {
         AlertDialog(
             onDismissRequest = { showAboutDialog = false },
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = LocalNeriDesign.current.dialogShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = { Icon(Icons.Outlined.MusicNote, null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text("关于 BiliMusic") },
             text = {
@@ -746,7 +1033,7 @@ private fun AboutPage(uiState: SettingsUiState, viewModel: SettingsViewModel, on
     }
 }
 
-// ==================== Shared Dialogs & Components (moved up, unchanged) ====================
+// ==================== Shared Dialogs & Components ====================
 
 @Composable
 private fun NeteasePlaylistImportDialog(onDismiss: () -> Unit, viewModel: SettingsViewModel) {
@@ -762,7 +1049,7 @@ private fun NeteasePlaylistImportDialog(onDismiss: () -> Unit, viewModel: Settin
         isLoading = false
     }
 
-    AlertDialog(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, title = { Text("导入网易云歌单") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.dialogShape, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, title = { Text("导入网易云歌单") }, text = {
         if (isLoading) Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
         else if (playlists.isEmpty()) Text("没有找到歌单")
         else LazyColumn(Modifier.heightIn(max = 300.dp)) {
@@ -784,11 +1071,11 @@ fun NeteaseLoginDialog(onDismiss: () -> Unit, onLoginSuccess: (String) -> Unit, 
     }
 
     if (isLoggedIn) {
-        AlertDialog(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, title = { Text("网易云音乐") }, text = { Column { Text("已登录: $nickname"); Spacer(Modifier.height(12.dp)); Button(onClick = onLogout, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Icon(Icons.AutoMirrored.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("退出登录") } } }, confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } })
+        AlertDialog(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.dialogShape, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, title = { Text("网易云音乐") }, text = { Column { Text("已登录: $nickname"); Spacer(Modifier.height(12.dp)); Button(onClick = onLogout, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Icon(Icons.AutoMirrored.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("退出登录") } } }, confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } })
     } else {
         var loginTab by remember { mutableIntStateOf(0) }; var phone by remember { mutableStateOf("") }; var password by remember { mutableStateOf("") }; var captcha by remember { mutableStateOf("") }; var countdown by remember { mutableIntStateOf(0) }; var isLoggingIn by remember { mutableStateOf(false) }
         LaunchedEffect(countdown) { if (countdown > 0) { kotlinx.coroutines.delay(1000); countdown-- } }
-        AlertDialog(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, title = { Text("登录网易云音乐") }, text = {
+        AlertDialog(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.dialogShape, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, title = { Text("登录网易云音乐") }, text = {
             Column {
                 TabRow(selectedTabIndex = loginTab) { Tab(selected = loginTab == 0, onClick = { loginTab = 0 }, text = { Text("验证码") }); Tab(selected = loginTab == 1, onClick = { loginTab = 1 }, text = { Text("密码") }); Tab(selected = loginTab == 2, onClick = { loginTab = 2 }, text = { Text("网页") }) }
                 Spacer(Modifier.height(12.dp))
@@ -815,128 +1102,100 @@ fun NeteaseLoginDialog(onDismiss: () -> Unit, onLoginSuccess: (String) -> Unit, 
     }
 }
 
-// ---- Settings Components（Expressive 化）----
+// ---- Settings Components（Clean 化）----
 
-/** Expressive 设置卡片容器：大圆角 + surfaceContainerLow 色调；已设置背景图时透明让背景透出 */
+/** 个性形状图标徽章：primary 12% 淡染圆底 + primary 图标（仅旧 ListItem 行内使用） */
 @Composable
-private fun Modifier.settingsCardContainer(): Modifier {
-    val isBgActive = com.bilimusic.ui.components.LocalIsBackgroundActive.current
-    return this
-        .clip(MaterialTheme.shapes.large)
-        .background(
-            if (isBgActive) Color.Transparent
-            else MaterialTheme.colorScheme.surfaceContainerLow
-        )
-}
-
-/** Expressive 点按缩放：按下时以 fastEffectsSpec spring 缩小到 0.96（参考 HomeScreen.pressScale） */
-@Composable
-private fun Modifier.settingsPressScale(
-    interactionSource: MutableInteractionSource,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-): Modifier {
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.96f else 1f,
-        animationSpec = expressiveFastEffects(),
-        label = "settings_press_scale"
-    )
-    return this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
-        .clickable(interactionSource = interactionSource, indication = null, enabled = enabled, onClick = onClick)
-}
-
-/** Expressive 个性形状图标徽章 */
-@Composable
-private fun SettingsIconBadge(icon: ImageVector, shape: Shape = MaterialTheme.shapes.medium, enabled: Boolean = true) {
+private fun SettingsIconBadge(icon: ImageVector, enabled: Boolean = true) {
     Box(
         modifier = Modifier
             .size(36.dp)
-            .clip(shape)
-            .background(if (enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest),
+            .clip(CircleShape)
+            .background(if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             icon,
             contentDescription = null,
-            tint = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
     }
 }
 
+/** 分组标题：labelLarge onSurfaceVariant */
 @Composable
-private fun SettingsGroupHeader(title: String) {
+private fun SettingsGroupLabel(title: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 12.dp)
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 2.dp)
     ) {
-        Text(text = title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(text = title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
+/** 子页面顶部：玻璃圆钮返回 + 大标题 */
 @Composable
-private fun SettingsClickableItem(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .settingsPressScale(interactionSource) { onClick() }
-            .settingsCardContainer()
+private fun SettingsPageHeader(title: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = LocalNeriDesign.current.pageHorizontalPadding, end = LocalNeriDesign.current.pageHorizontalPadding, top = 14.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        ListItem(
-            headlineContent = { Text(title, style = MaterialTheme.typography.bodyLarge) },
-            supportingContent = { Text(subtitle, color = MaterialTheme.colorScheme.primary) },
-            leadingContent = { SettingsIconBadge(icon) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+        NeriGlassIconButton(
+            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "返回",
+            onClick = onBack,
+            size = 40.dp,
+            iconSize = 20.dp
         )
+        Spacer(Modifier.width(12.dp))
+        NeriLargeTitle(title)
     }
 }
 
+/** Clean 滑块行：图标徽章 + 标题/副标题在上，滑块在下；primary 轨道/拇指，onSurface 12% 未激活轨道 */
 @Composable
-private fun SettingsSwitchItem(icon: ImageVector, title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .settingsCardContainer()
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+private fun NeriSliderRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    onValueChange: (Float) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        ListItem(
-            headlineContent = { Text(title, style = MaterialTheme.typography.bodyLarge) },
-            supportingContent = { Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-            leadingContent = { SettingsIconBadge(icon) },
-            trailingContent = { Switch(checked = checked, onCheckedChange = null) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-        )
-    }
-}
-
-@Composable
-private fun SettingsSliderItem(icon: ImageVector, title: String, subtitle: String, value: Float, valueRange: ClosedFloatingPointRange<Float> = 0f..1f, onValueChange: (Float) -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .settingsCardContainer()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                SettingsIconBadge(icon)
-                Spacer(modifier = Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface); Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(28.dp).clip(CircleShape)
+                    .background(colors.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
             }
-            Slider(value = value, onValueChange = onValueChange, valueRange = valueRange, modifier = Modifier.padding(start = 40.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
         }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            modifier = Modifier.padding(start = 38.dp, end = 8.dp, top = 6.dp),
+            colors = SliderDefaults.colors(
+                thumbColor = colors.primary,
+                activeTrackColor = colors.primary,
+                inactiveTrackColor = colors.onSurface.copy(alpha = 0.12f)
+            )
+        )
     }
 }
 
-// ---- Dialogs (unchanged from original, key ones kept) ----
+// ---- Dialogs ----
 
 @Composable
 fun CookieDialog(currentCookie: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit, onCaptchaNeeded: ((String, String) -> Unit)? = null, onWebLogin: (() -> Unit)? = null) {
@@ -948,7 +1207,7 @@ fun CookieDialog(currentCookie: String, onConfirm: (String) -> Unit, onDismiss: 
     if (showQR) { QRLoginDialog(onDismiss = { showQR = false }, onLoginSuccess = { cookie -> onConfirm(cookie) }); return }
     if (showGeetest) { PiliPlusGeetestDialog(gt = geetestGt, challenge = geetestChallenge, onDismiss = { showGeetest = false; smsMsg = "已取消" }, onSuccess = { gc, gv, gs -> showGeetest = false; scope.launch { smsLoading = true; smsMsg = "正在发送..."; val (ok, msg) = com.bilimusic.data.api.BilibiliLoginClient.sendSmsWithGeetest(phone, geetestToken, gc, gv, gs); if (ok) { smsCaptchaKey = msg; smsCountdown = 60; smsMsg = "已发送" } else smsMsg = msg; smsLoading = false } }); return }
 
-    AlertDialog(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, icon = { Icon(Icons.Outlined.AccountCircle, null) }, title = { Text("哔哩哔哩账号登录") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.dialogShape, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, icon = { Icon(Icons.Outlined.AccountCircle, null) }, title = { Text("哔哩哔哩账号登录") }, text = {
         Column {
             TabRow(selectedTabIndex = selectedTab) { tabs.forEachIndexed { i, t -> Tab(selected = selectedTab == i, onClick = { selectedTab = i }, text = { Text(t) }) } }; Spacer(Modifier.height(12.dp))
             when (selectedTab) {
@@ -1015,7 +1274,7 @@ private fun PiliPlusGeetestDialog(gt: String, challenge: String, onDismiss: () -
 @Composable
 private fun GeetestWebView(url: String, onDismiss: () -> Unit, onVerified: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("请完成滑块验证") }, shape = MaterialTheme.shapes.extraLarge, text = { Box(Modifier.fillMaxWidth().height(300.dp)) { if (loading) LoadingIndicator(Modifier.align(Alignment.Center)); AndroidView(factory = { ctx -> android.webkit.WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; webViewClient = object : android.webkit.WebViewClient() { override fun onPageFinished(v: android.webkit.WebView?, u: String?) { loading = false } }; loadUrl(url) } }, modifier = Modifier.fillMaxSize()) } }, confirmButton = { TextButton(onClick = onVerified) { Text("验证完成") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("请完成滑块验证") }, shape = LocalNeriDesign.current.dialogShape, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, text = { Box(Modifier.fillMaxWidth().height(300.dp)) { if (loading) LoadingIndicator(Modifier.align(Alignment.Center)); AndroidView(factory = { ctx -> android.webkit.WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; webViewClient = object : android.webkit.WebViewClient() { override fun onPageFinished(v: android.webkit.WebView?, u: String?) { loading = false } }; loadUrl(url) } }, modifier = Modifier.fillMaxSize()) } }, confirmButton = { TextButton(onClick = onVerified) { Text("验证完成") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 
 @Composable
@@ -1023,7 +1282,7 @@ private fun QRLoginDialog(onDismiss: () -> Unit, onLoginSuccess: (String) -> Uni
     val vm: SettingsViewModel = hiltViewModel(); val state by vm.uiState.collectAsState()
     LaunchedEffect(Unit) { vm.startQRLogin() }
     LaunchedEffect(state.isQrPolling) { if (!state.isQrPolling && state.qrCodeMessage == "登录成功！") { val cookie = state.bilibiliCookie; if (cookie.isNotBlank()) onLoginSuccess(cookie) } }
-    AlertDialog(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, title = { Text("扫码登录") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.dialogShape, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, title = { Text("扫码登录") }, text = {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             if (state.qrCodeBitmap != null) Image(bitmap = state.qrCodeBitmap!!.asImageBitmap(), contentDescription = "QR Code", modifier = Modifier.size(256.dp))
             else Box(Modifier.size(256.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(64.dp)) }
@@ -1036,8 +1295,8 @@ private fun QRLoginDialog(onDismiss: () -> Unit, onLoginSuccess: (String) -> Uni
 private fun TimerDialog(onSelect: (Long) -> Unit, onClear: () -> Unit, onDismiss: () -> Unit) {
     val timerOptions = listOf(15L*60*1000 to "15分钟", 30L*60*1000 to "30分钟", 45L*60*1000 to "45分钟", 60L*60*1000 to "60分钟", 90L*60*1000 to "90分钟", 120L*60*1000 to "120分钟")
     var showCustomDialog by remember { mutableStateOf(false) }; var customMins by remember { mutableStateOf("") }
-    if (showCustomDialog) AlertDialog(onDismissRequest = { showCustomDialog = false }, shape = MaterialTheme.shapes.extraLarge, title = { Text("自定义时间") }, text = { OutlinedTextField(value = customMins, onValueChange = { customMins = it.filter { c -> c.isDigit() } }, label = { Text("分钟") }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()) }, confirmButton = { TextButton(onClick = { val mins = customMins.toLongOrNull(); if (mins != null && mins > 0) { onSelect(mins * 60 * 1000); showCustomDialog = false } }) { Text("确定") } }, dismissButton = { TextButton(onClick = { showCustomDialog = false }) { Text("取消") } })
-    AlertDialog(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, title = { Text("定时关闭") }, text = {
+    if (showCustomDialog) AlertDialog(onDismissRequest = { showCustomDialog = false }, shape = LocalNeriDesign.current.dialogShape, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, title = { Text("自定义时间") }, text = { OutlinedTextField(value = customMins, onValueChange = { customMins = it.filter { c -> c.isDigit() } }, label = { Text("分钟") }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()) }, confirmButton = { TextButton(onClick = { val mins = customMins.toLongOrNull(); if (mins != null && mins > 0) { onSelect(mins * 60 * 1000); showCustomDialog = false } }) { Text("确定") } }, dismissButton = { TextButton(onClick = { showCustomDialog = false }) { Text("取消") } })
+    AlertDialog(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.dialogShape, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, title = { Text("定时关闭") }, text = {
         Column {
             TextButton(onClick = onClear, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("关闭定时", Modifier.weight(1f)) }; HorizontalDivider()
             timerOptions.forEach { (millis, label) -> TextButton(onClick = { onSelect(millis) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Filled.Timer, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(label, Modifier.weight(1f)) } }; HorizontalDivider()
@@ -1047,32 +1306,54 @@ private fun TimerDialog(onSelect: (Long) -> Unit, onClear: () -> Unit, onDismiss
 }
 
 @Composable
-private fun ThemeDialog(useDynamicColor: Boolean, onToggleDynamic: (Boolean) -> Unit, onSelectColor: (Int) -> Unit, onDismiss: () -> Unit) {
+private fun ThemeDialog(useDynamicColor: Boolean, seedColor: Int, onToggleDynamic: (Boolean) -> Unit, onSelectColor: (Int) -> Unit, onDismiss: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     val presetColors = listOf(0xFF6750A4.toInt() to "默认紫", 0xFFE91E63.toInt() to "粉色", 0xFFFF5722.toInt() to "橙色", 0xFFFFEB3B.toInt() to "黄色", 0xFF4CAF50.toInt() to "绿色", 0xFF2196F3.toInt() to "蓝色", 0xFF00BCD4.toInt() to "青色", 0xFF9C27B0.toInt() to "紫色", 0xFF607D8B.toInt() to "灰蓝", 0xFF000000.toInt() to "黑白")
-    AlertDialog(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, title = { Text("主题色设置") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.dialogShape, containerColor = colors.surfaceContainerHigh, title = { Text("主题色设置") }, text = {
         Column {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Text("动态取色（壁纸）", modifier = Modifier.weight(1f)); Switch(checked = useDynamicColor, onCheckedChange = onToggleDynamic) }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Text("动态取色（壁纸）", modifier = Modifier.weight(1f)); NeriSwitch(checked = useDynamicColor, onCheckedChange = onToggleDynamic) }
             Spacer(Modifier.height(16.dp))
-            if (!useDynamicColor) { Text("选择主题色", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(8.dp)); presetColors.chunked(5).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { row.forEach { (color, _) -> // Expressive：色板用 Cookie9Sided 个性形状
-                Box(Modifier.size(40.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(Color(color)).clickable { onSelectColor(color) }, contentAlignment = Alignment.Center) {} } }; Spacer(Modifier.height(8.dp)) } }
+            if (!useDynamicColor) {
+                Text("选择主题色", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant); Spacer(Modifier.height(8.dp))
+                presetColors.chunked(5).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        row.forEach { (color, _) ->
+                            val selected = color == seedColor
+                            Box(
+                                Modifier.size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(color))
+                                    .then(
+                                        if (selected) Modifier.border(2.dp, colors.primary, CircleShape)
+                                        else Modifier.border(2.dp, Color.Transparent, CircleShape)
+                                    )
+                                    .clickable { onSelectColor(color) },
+                                contentAlignment = Alignment.Center
+                            ) {}
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
         }
     }, confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } })
 }
 
 @Composable
 private fun SimpleSelectDialog(title: String, options: List<Pair<String, String>>, current: String, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, title = { Text(title) }, text = { Column { options.forEach { (value, label) -> Row(Modifier.fillMaxWidth().clickable { onSelect(value) }.padding(vertical = 12.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = current == value, onClick = { onSelect(value) }); Spacer(Modifier.width(12.dp)); Text(label, style = MaterialTheme.typography.bodyLarge) } } } }, confirmButton = {}, dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+    AlertDialog(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.dialogShape, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, title = { Text(title) }, text = { Column { options.forEach { (value, label) -> Row(Modifier.fillMaxWidth().clickable { onSelect(value) }.padding(vertical = 12.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = current == value, onClick = { onSelect(value) }); Spacer(Modifier.width(12.dp)); Text(label, style = MaterialTheme.typography.bodyLarge) } } } }, confirmButton = {}, dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 
 @Composable
 private fun ProgressStyleDialog(currentStyle: ProgressBarStyle, onSelect: (ProgressBarStyle) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, title = { Text("进度条样式") }, text = { Column { ProgressBarStyle.values().forEach { style -> Row(Modifier.fillMaxWidth().clickable { onSelect(style) }.padding(vertical = 12.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = style == currentStyle, onClick = { onSelect(style) }); Spacer(Modifier.width(12.dp)); Text(style.displayName) } } } }, confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+    AlertDialog(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.dialogShape, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, title = { Text("进度条样式") }, text = { Column { ProgressBarStyle.values().forEach { style -> Row(Modifier.fillMaxWidth().clickable { onSelect(style) }.padding(vertical = 12.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = style == currentStyle, onClick = { onSelect(style) }); Spacer(Modifier.width(12.dp)); Text(style.displayName) } } } }, confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 
 @Composable
 private fun FolderSelectDialog(folders: List<BilibiliFavoriteFolder>, isLoading: Boolean, onSelect: (Long) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, title = { Text("选择收藏夹") }, text = { if (isLoading) Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) { LoadingIndicator() } else if (folders.isEmpty()) Text("未找到收藏夹") else LazyColumn { items(folders) { folder -> ListItem(headlineContent = { Text(folder.title) }, supportingContent = { Text("${folder.songCount} 个视频") }, modifier = Modifier.clickable { onSelect(folder.id) }) } } }, confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+    AlertDialog(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.dialogShape, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, title = { Text("选择收藏夹") }, text = { if (isLoading) Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) { LoadingIndicator() } else if (folders.isEmpty()) Text("未找到收藏夹") else LazyColumn { items(folders) { folder -> ListItem(headlineContent = { Text(folder.title) }, supportingContent = { Text("${folder.songCount} 个视频") }, modifier = Modifier.clickable { onSelect(folder.id) }) } } }, confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
+
 // ===== 备份与恢复 =====
 @Composable
 private fun BackupRestorePage(
@@ -1089,71 +1370,46 @@ private fun BackupRestorePage(
         if (uri != null) viewModel.restoreData(uri)
     }
 
+    val tokens = LocalNeriDesign.current
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-            Text("备份与恢复", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-        }
-        LazyColumn(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+        SettingsPageHeader(title = "备份与恢复", onBack = onBack)
+        LazyColumn(
+            Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            contentPadding = PaddingValues(start = tokens.pageHorizontalPadding, end = tokens.pageHorizontalPadding, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing)
+        ) {
             item {
-                SettingsItem(
-                    icon = Icons.Outlined.Backup,
-                    title = "备份所有数据",
-                    subtitle = "歌单、设置、登录信息、下载记录",
-                    onClick = {
-                        val ts = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(java.util.Date())
-                        backupCreateLauncher.launch("bilimusic_backup_$ts.zip")
-                    }
-                )
-            }
-            item {
-                SettingsItem(
-                    icon = Icons.Outlined.Restore,
-                    title = "从备份恢复",
-                    subtitle = "还原之前备份的zip文件",
-                    onClick = {
-                        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-                            type = "application/zip"
-                            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                NeriGroupCard {
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Backup,
+                        title = "备份所有数据",
+                        subtitle = "歌单、设置、登录信息、下载记录",
+                        onClick = {
+                            val ts = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(java.util.Date())
+                            backupCreateLauncher.launch("bilimusic_backup_$ts.zip")
                         }
-                        backupRestoreLauncher.launch(intent)
-                    }
-                )
+                    )
+                    NeriGroupDivider()
+                    NeriSettingRow(
+                        icon = Icons.Outlined.Restore,
+                        title = "从备份恢复",
+                        subtitle = "还原之前备份的zip文件",
+                        onClick = {
+                            val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                                type = "application/zip"
+                                addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                            }
+                            backupRestoreLauncher.launch(intent)
+                        }
+                    )
+                }
             }
             if (uiState.backupError != null) {
                 item {
-                    Text(uiState.backupError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(uiState.backupError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
                 }
             }
-            item { Spacer(Modifier.height(80.dp)) }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SettingsItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String? = null,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    iconShape: Shape = MaterialTheme.shapes.medium
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .settingsPressScale(interactionSource, enabled) { onClick() }
-            .settingsCardContainer()
-    ) {
-        ListItem(
-            headlineContent = { Text(title, style = MaterialTheme.typography.bodyLarge) },
-            supportingContent = subtitle?.let { { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
-            leadingContent = { SettingsIconBadge(icon, shape = iconShape, enabled = enabled) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-        )
     }
 }
 
@@ -1169,16 +1425,18 @@ private fun BackgroundImageDialog(
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = LocalNeriDesign.current.dialogShape,
+        containerColor = colors.surfaceContainerHigh,
         title = { Text("背景图设置") },
         text = {
             Column {
                 Button(
                     onClick = onSelectImage,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
                 ) {
                     Icon(Icons.Filled.FolderOpen, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
@@ -1196,15 +1454,35 @@ private fun BackgroundImageDialog(
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("不透明度: ${(currentOpacity * 100).toInt()}%", modifier = Modifier.width(110.dp), style = MaterialTheme.typography.bodySmall)
-                        Slider(value = currentOpacity, onValueChange = onSetOpacity, valueRange = 0.1f..1f, modifier = Modifier.weight(1f))
+                        Slider(
+                            value = currentOpacity,
+                            onValueChange = onSetOpacity,
+                            valueRange = 0.1f..1f,
+                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = colors.primary,
+                                activeTrackColor = colors.primary,
+                                inactiveTrackColor = colors.onSurface.copy(alpha = 0.12f)
+                            )
+                        )
                     }
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("模糊度: ${currentBlur.toInt()}", modifier = Modifier.width(110.dp), style = MaterialTheme.typography.bodySmall)
-                        Slider(value = currentBlur, onValueChange = onSetBlur, valueRange = 0f..50f, modifier = Modifier.weight(1f))
+                        Slider(
+                            value = currentBlur,
+                            onValueChange = onSetBlur,
+                            valueRange = 0f..50f,
+                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = colors.primary,
+                                activeTrackColor = colors.primary,
+                                inactiveTrackColor = colors.onSurface.copy(alpha = 0.12f)
+                            )
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
-                    TextButton(onClick = onClear, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    TextButton(onClick = onClear, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
                         Icon(Icons.Filled.Delete, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("清除背景图")

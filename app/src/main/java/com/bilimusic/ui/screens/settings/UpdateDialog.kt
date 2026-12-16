@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilimusic.data.update.UpdateInfo
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 
 enum class UpdateStatus { Idle, Checking, UpdateAvailable, Latest, Error }
 
@@ -32,12 +33,14 @@ fun UpdateDialog(
     onInstall: () -> Unit
 ) {
     val context = LocalContext.current
+    val tokens = LocalNeriDesign.current
     if (state.status == UpdateStatus.Idle) return
 
     val info = state.info
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = tokens.dialogShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 when (state.status) {

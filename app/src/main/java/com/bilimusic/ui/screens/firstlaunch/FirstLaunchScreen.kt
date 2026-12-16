@@ -9,8 +9,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +24,7 @@ import com.bilimusic.data.api.BilibiliApiClient
 import com.bilimusic.data.api.netease.NeteaseApiClient
 import com.bilimusic.data.preferences.AppPreferences
 import com.bilimusic.ui.components.StarryBackground
+import com.bilimusic.ui.components.neri.NeriGlassIconButton
 import com.bilimusic.ui.screens.settings.BiliLoginWebView
 import com.bilimusic.ui.screens.settings.CookieDialog
 import com.bilimusic.ui.screens.settings.NeteaseLoginDialog
@@ -126,19 +125,16 @@ fun FirstLaunchScreen(
 
                 // Back button overlay for pages 2 & 3
                 if (page > 0) {
-                    IconButton(
+                    NeriGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
                         onClick = { viewModel.goToPreviousPage() },
+                        tint = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .statusBarsPadding()
                             .padding(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
-                            tint = Color.White.copy(alpha = 0.85f)
-                        )
-                    }
+                    )
                 }
             }
         }

@@ -1,15 +1,12 @@
 package com.bilimusic.ui.screens.firstlaunch
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material3.*
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bilimusic.ui.components.GlassCard
+import com.bilimusic.ui.components.neri.NeriCard
 
 @Composable
 fun AccountBindingPage(
@@ -28,6 +26,7 @@ fun AccountBindingPage(
     onNext: () -> Unit,
     onSkip: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -82,7 +81,7 @@ fun AccountBindingPage(
             Text(
                 text = "跳过，稍后设置",
                 style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.7f)
+                color = colors.onSurfaceVariant
             )
         }
 
@@ -94,9 +93,9 @@ fun AccountBindingPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
-            shape = MaterialTheme.shapes.large,
+            shape = CircleShape,
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary
+                containerColor = colors.primary
             )
         ) {
             Text(
@@ -116,16 +115,10 @@ private fun BindingCard(
     isBound: Boolean,
     onToggle: () -> Unit
 ) {
-    Card(
+    val colors = MaterialTheme.colorScheme
+    NeriCard(
         onClick = onToggle,
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = if (isBound)
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-            else
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        )
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -133,11 +126,11 @@ private fun BindingCard(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Platform icon（Expressive 个性形状平台徽标）
+            // Platform icon（Clean 圆形平台徽标，保留品牌底色）
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(MaterialShapes.Cookie4Sided.toShape())
+                    .clip(CircleShape)
                     .then(
                         if (platformIcon == "B")
                             Modifier.background(Color(0xFFFB7299))
@@ -161,21 +154,19 @@ private fun BindingCard(
                     text = platformName,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = colors.onSurface
                 )
                 Text(
                     text = if (isBound) "已绑定" else "未绑定",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (isBound) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isBound) colors.primary else colors.onSurfaceVariant
                 )
             }
 
             Icon(
                 imageVector = if (isBound) Icons.Default.Link else Icons.Default.LinkOff,
                 contentDescription = null,
-                tint = if (isBound) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (isBound) colors.primary else colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
         }

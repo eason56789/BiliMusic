@@ -2,12 +2,12 @@ package com.bilimusic.ui.screens.kugou
 
 import androidx.compose.runtime.getValue
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -36,6 +35,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.bilimusic.ui.components.neri.NeriCard
+import com.bilimusic.ui.components.neri.NeriGlassIconButton
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 
@@ -58,11 +60,12 @@ fun KugouLoginSheet(
 ) {
     val state by viewModel.state.collectAsState()
     val clipboard = LocalClipboardManager.current
+    val tokens = LocalNeriDesign.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = tokens.sheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -81,13 +84,14 @@ fun KugouLoginSheet(
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = "关闭",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                NeriGlassIconButton(
+                    icon = Icons.Filled.Close,
+                    contentDescription = "关闭",
+                    onClick = onDismiss,
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             when (val s = state) {
@@ -151,48 +155,50 @@ private fun QrPanel(
     onRefresh: () -> Unit,
     highlightMessage: Boolean = false
 ) {
+    val colors = MaterialTheme.colorScheme
     val bitmap = remember(qrContent) { generateQrBitmap(qrContent) }
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        if (bitmap != null) {
-            androidx.compose.foundation.Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = "酷狗登录二维码",
-                modifier = Modifier
-                    .size(220.dp)
-                    .clip(RoundedCornerShape(16.dp))
-            )
-        } else {
-            Text(
-                qrContent,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Text(
-            message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (highlightMessage) {
-                MaterialTheme.colorScheme.primary
+    NeriCard(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (bitmap != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "酷狗登录二维码",
+                    modifier = Modifier
+                        .size(220.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                )
             } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
+                Text(
+                    qrContent,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
             }
-        )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(qrContent)) }) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = "复制链接", modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("复制扫码链接")
-            }
-            OutlinedButton(onClick = onRefresh) {
-                Icon(Icons.Filled.Refresh, contentDescription = "刷新", modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("刷新")
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (highlightMessage) colors.primary else colors.onSurfaceVariant
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(qrContent)) }) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = "复制链接", modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("复制扫码链接")
+                }
+                OutlinedButton(onClick = onRefresh) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "刷新", modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("刷新")
+                }
             }
         }
     }
@@ -213,7 +219,7 @@ private fun StatusPanel(
     ) {
         when {
             loading -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(32.dp))
-            else -> Icon(
+            else -> androidx.compose.material3.Icon(
                 Icons.Filled.ErrorOutline,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.error,
