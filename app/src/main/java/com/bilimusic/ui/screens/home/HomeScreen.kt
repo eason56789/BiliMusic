@@ -79,11 +79,11 @@ fun HomeScreen(
                         Box(
                             modifier = Modifier
                                 .size(88.dp)
-                                .clip(MaterialShapes.SoftBurst.toShape())
-                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Outlined.MusicNote, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Icon(Icons.Outlined.MusicNote, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
                         }
                         Spacer(Modifier.height(16.dp))
                         Text("请先登录网易云音乐", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -268,14 +268,14 @@ private fun SectionHeader(icon: ImageVector, title: String) {
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .clip(MaterialShapes.Pill.toShape())
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp)
             )
         }
