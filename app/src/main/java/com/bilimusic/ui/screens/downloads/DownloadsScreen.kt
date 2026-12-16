@@ -4,17 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.*
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -23,6 +21,12 @@ import com.bilimusic.ui.components.BiliAsyncImage
 import com.bilimusic.data.download.DownloadProgress
 import com.bilimusic.data.model.DownloadStatus
 import com.bilimusic.data.model.DownloadTask
+import com.bilimusic.ui.components.neri.NeriCard
+import com.bilimusic.ui.components.neri.NeriGlassIconButton
+import com.bilimusic.ui.components.neri.NeriGroupCard
+import com.bilimusic.ui.components.neri.NeriGroupDivider
+import com.bilimusic.ui.components.neri.NeriLargeTopBar
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 
 @Composable
 fun DownloadsScreen(
@@ -32,50 +36,70 @@ fun DownloadsScreen(
     val progressMap by viewModel.downloadProgress.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
 
+    val activeTasks = uiState.downloadTasks.filter {
+        it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.PENDING
+    }
+    val pausedTasks = uiState.downloadTasks.filter { it.status == DownloadStatus.PAUSED }
+    val completedTasks = uiState.downloadTasks.filter { it.status == DownloadStatus.COMPLETED }
+    val errorTasks = uiState.downloadTasks.filter { it.status == DownloadStatus.ERROR }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        // Top bar with total count and actions
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    "下载管理",
-                    style = MaterialTheme.typography.titleLarge
-                )
-                if (uiState.activeCount > 0) {
-                    Text(
-                        "${uiState.activeCount} 个任务进行中",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+        NeriLargeTopBar(
+            title = "下载",
+            subtitle = if (uiState.activeCount > 0) "${uiState.activeCount} 个任务进行中" else null
+        )
+
+        if (uiState.downloadTasks.isNotEmpty()) {
+            NeriGroupCard(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    DownloadStatItem(label = "全部", value = uiState.downloadTasks.size.toString())
+                    DownloadStatItem(label = "进行中", value = uiState.activeCount.toString())
+                    DownloadStatItem(label = "已完成", value = completedTasks.size.toString())
                 }
-            }
-            if (uiState.downloadTasks.isNotEmpty()) {
-                Row {
-                    SmallFloatingActionButton(
+                NeriGroupDivider(startIndent = 16.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NeriGlassIconButton(
+                        icon = Icons.Filled.PlayArrow,
+                        contentDescription = "全部开始",
                         onClick = { viewModel.startAll() },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = "全部开始", modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    SmallFloatingActionButton(
+                        glass = false,
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        tint = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    )
+                    NeriGlassIconButton(
+                        icon = Icons.Filled.Pause,
+                        contentDescription = "全部暂停",
                         onClick = { viewModel.pauseAll() },
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    ) {
-                        Icon(Icons.Filled.Pause, contentDescription = "全部暂停", modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    SmallFloatingActionButton(
+                        glass = false,
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                    )
+                    NeriGlassIconButton(
+                        icon = Icons.Filled.DeleteSweep,
+                        contentDescription = "全部删除",
                         onClick = { viewModel.deleteAll() },
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    ) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = "全部删除", modifier = Modifier.size(18.dp))
-                    }
+                        glass = false,
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        tint = MaterialTheme.colorScheme.error,
+                        containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
+                    )
                 }
             }
         }
@@ -86,19 +110,18 @@ fun DownloadsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    // Expressive：个性形状空状态插画容器
                     Box(
                         modifier = Modifier
-                            .size(88.dp)
-                            .clip(MaterialShapes.Cookie6Sided.toShape())
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             Icons.Outlined.Download,
                             contentDescription = null,
-                            modifier = Modifier.size(44.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            modifier = Modifier.size(36.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(modifier = Modifier.height(16.dp))
@@ -117,12 +140,9 @@ fun DownloadsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp)
             ) {
                 // Group: Active downloads
-                val activeTasks = uiState.downloadTasks.filter {
-                    it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.PENDING
-                }
                 if (activeTasks.isNotEmpty()) {
                     item {
                         Text(
@@ -144,7 +164,6 @@ fun DownloadsScreen(
                 }
 
                 // Group: Paused
-                val pausedTasks = uiState.downloadTasks.filter { it.status == DownloadStatus.PAUSED }
                 if (pausedTasks.isNotEmpty()) {
                     item {
                         Text(
@@ -165,7 +184,6 @@ fun DownloadsScreen(
                 }
 
                 // Group: Completed
-                val completedTasks = uiState.downloadTasks.filter { it.status == DownloadStatus.COMPLETED }
                 if (completedTasks.isNotEmpty()) {
                     item {
                         Row(
@@ -205,7 +223,6 @@ fun DownloadsScreen(
                 }
 
                 // Group: Error
-                val errorTasks = uiState.downloadTasks.filter { it.status == DownloadStatus.ERROR }
                 if (errorTasks.isNotEmpty()) {
                     item {
                         Text(
@@ -229,6 +246,22 @@ fun DownloadsScreen(
 }
 
 @Composable
+private fun DownloadStatItem(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun DownloadTaskItem(
     task: DownloadTask,
     progress: DownloadProgress? = null,
@@ -241,6 +274,8 @@ private fun DownloadTaskItem(
     onShareLink: () -> Unit = {},
     onShareFile: () -> Unit = {}
 ) {
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalNeriDesign.current
     val progressVal = if (progress != null) {
         if (progress.totalBytes > 0) progress.downloadedBytes.toFloat() / progress.totalBytes
         else 0f
@@ -248,15 +283,10 @@ private fun DownloadTaskItem(
         task.downloadedBytes.toFloat() / task.totalBytes
     } else 0f
 
-    Card(
+    NeriCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        shape = MaterialTheme.shapes.large
+            .padding(vertical = 4.dp)
     ) {
         Row(
             modifier = Modifier
@@ -264,24 +294,14 @@ private fun DownloadTaskItem(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Cover
-            if (task.coverUrl != null) {
-                BiliAsyncImage(
-                    model = task.coverUrl,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(MaterialTheme.shapes.small),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Icon(
-                    Icons.Filled.MusicNote,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            BiliAsyncImage(
+                model = task.coverUrl,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(tokens.coverSmallShape),
+                contentScale = ContentScale.Crop
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -290,14 +310,14 @@ private fun DownloadTaskItem(
                     text = task.title,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    color = colors.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
 
                 when (task.status) {
                     DownloadStatus.DOWNLOADING -> {
                         if (progress != null) {
-                            // Expressive 波浪进度条
                             LinearWavyProgressIndicator(
                                 progress = { progressVal },
                                 modifier = Modifier.fillMaxWidth()
@@ -310,12 +330,12 @@ private fun DownloadTaskItem(
                                 Text(
                                     text = "${String.format("%.2f", progressVal * 100)}%",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = colors.primary
                                 )
                                 Text(
                                     text = formatSpeed(progress.speedBytesPerSec),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = colors.onSurfaceVariant
                                 )
                             }
                             Row(
@@ -325,13 +345,13 @@ private fun DownloadTaskItem(
                                 Text(
                                     text = "${formatSize(progress.downloadedBytes)} / ${formatSize(progress.totalBytes)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = colors.onSurfaceVariant
                                 )
                                 if (progress.etaSeconds > 0) {
                                     Text(
                                         text = "剩余 ${formatTime(progress.etaSeconds)}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = colors.onSurfaceVariant
                                     )
                                 }
                             }
@@ -343,7 +363,7 @@ private fun DownloadTaskItem(
                         Text(
                             "等待中",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = colors.onSurfaceVariant
                         )
                     }
                     DownloadStatus.PAUSED -> {
@@ -351,21 +371,21 @@ private fun DownloadTaskItem(
                         Text(
                             "已暂停 - ${pct}%",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = colors.onSurfaceVariant
                         )
                     }
                     DownloadStatus.COMPLETED -> {
                         Text(
                             "下载完成",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = colors.primary
                         )
                     }
                     DownloadStatus.ERROR -> {
                         Text(
                             task.errorMessage ?: "下载失败",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
+                            color = colors.error
                         )
                     }
                 }
@@ -376,21 +396,42 @@ private fun DownloadTaskItem(
             // Action button
             when (task.status) {
                 DownloadStatus.DOWNLOADING -> {
-                    IconButton(onClick = onPause) {
-                        Icon(Icons.Filled.Pause, contentDescription = "暂停")
-                    }
+                    NeriGlassIconButton(
+                        icon = Icons.Filled.Pause,
+                        contentDescription = "暂停",
+                        onClick = onPause,
+                        glass = false,
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        tint = colors.onSurfaceVariant,
+                        containerColor = colors.onSurface.copy(alpha = 0.06f)
+                    )
                 }
                 DownloadStatus.PAUSED, DownloadStatus.PENDING, DownloadStatus.ERROR -> {
-                    IconButton(onClick = onResume) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = "继续")
-                    }
+                    NeriGlassIconButton(
+                        icon = Icons.Filled.PlayArrow,
+                        contentDescription = "继续",
+                        onClick = onResume,
+                        glass = false,
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        tint = colors.onSurfaceVariant,
+                        containerColor = colors.onSurface.copy(alpha = 0.06f)
+                    )
                 }
                 DownloadStatus.COMPLETED -> {
                     var showMenu by remember { mutableStateOf(false) }
                     Box {
-                        IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "更多")
-                        }
+                        NeriGlassIconButton(
+                            icon = Icons.Filled.MoreVert,
+                            contentDescription = "更多",
+                            onClick = { showMenu = true },
+                            glass = false,
+                            size = 40.dp,
+                            iconSize = 20.dp,
+                            tint = colors.onSurfaceVariant,
+                            containerColor = colors.onSurface.copy(alpha = 0.06f)
+                        )
                         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text("播放") },
@@ -403,9 +444,9 @@ private fun DownloadTaskItem(
                                 leadingIcon = { Icon(Icons.Filled.Close, null) }
                             )
                             DropdownMenuItem(
-                                text = { Text("删除任务和文件", color = MaterialTheme.colorScheme.error) },
+                                text = { Text("删除任务和文件", color = colors.error) },
                                 onClick = { showMenu = false; onDeleteWithFile() },
-                                leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) }
+                                leadingIcon = { Icon(Icons.Filled.Delete, null, tint = colors.error) }
                             )
                             HorizontalDivider()
                             DropdownMenuItem(

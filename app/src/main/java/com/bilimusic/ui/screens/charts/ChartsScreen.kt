@@ -1,5 +1,6 @@
 package com.bilimusic.ui.screens.charts
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -7,17 +8,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material3.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -26,6 +32,12 @@ import com.bilimusic.data.model.Music
 import com.bilimusic.data.model.MusicSource
 import com.bilimusic.ui.components.BiliAsyncImage
 import com.bilimusic.ui.components.SourceBadge
+import com.bilimusic.ui.components.neri.NeriGlassIconButton
+import com.bilimusic.ui.components.neri.NeriGroupCard
+import com.bilimusic.ui.components.neri.NeriLargeTopBar
+import com.bilimusic.ui.components.neri.NeriSongRow
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
+import com.bilimusic.ui.theme.neri.NeriMotion
 
 /**
  * 排行榜页：顶部音源 + 榜单目录选择，下方展示选中榜单曲目。
@@ -50,38 +62,38 @@ fun ChartsScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        // 头部
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("排行榜", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-            IconButton(onClick = { viewModel.retry() }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "刷新", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        NeriLargeTopBar(
+            title = "榜单",
+            actions = {
+                NeriGlassIconButton(
+                    icon = Icons.Filled.Refresh,
+                    contentDescription = "刷新",
+                    onClick = { viewModel.retry() },
+                    glass = false,
+                    containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-        }
+        )
 
         // 音源筛选
         if (availableSources.isNotEmpty()) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
-                    FilterChip(
+                    CleanChoiceChip(
+                        label = "全部",
                         selected = sourceFilter == null,
-                        onClick = { sourceFilter = null },
-                        label = { Text("全部") }
+                        onClick = { sourceFilter = null }
                     )
                 }
                 items(availableSources) { source ->
-                    FilterChip(
+                    CleanChoiceChip(
+                        label = source.label,
                         selected = sourceFilter == source,
-                        onClick = { sourceFilter = source },
-                        label = { Text(source.label) }
+                        onClick = { sourceFilter = source }
                     )
                 }
             }
@@ -91,15 +103,15 @@ fun ChartsScreen(
         // 榜单目录
         if (uiState.catalog.isNotEmpty()) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(visibleCatalog, key = { it.id }) { chart ->
-                    FilterChip(
+                    CleanChoiceChip(
+                        label = chart.name,
                         selected = chart.id == uiState.selectedChartId,
                         onClick = { viewModel.selectChart(chart.id) },
-                        label = { Text(chart.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingIcon = { SourceBadge(chart.source) }
+                        leading = { SourceBadge(chart.source) }
                     )
                 }
             }
@@ -152,161 +164,160 @@ private fun ChartContent(
     onPlaySong: (Music) -> Unit,
     onPlayAll: (List<Music>) -> Unit
 ) {
+    val tokens = LocalNeriDesign.current
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        NeriGroupCard(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(56.dp)
-                    .clip(MaterialTheme.shapes.small)
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (!section.catalog.coverUrl.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(tokens.coverLargeShape)
+                ) {
                     BiliAsyncImage(
                         model = section.catalog.coverUrl,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.MusicNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(28.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
                 }
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    section.catalog.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SourceBadge(section.catalog.source)
-                    section.catalog.updateHint?.let { hint ->
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        section.catalog.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SourceBadge(section.catalog.source)
+                        section.catalog.updateHint?.let { hint ->
+                            Text(
+                                hint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
-                            hint,
+                            "${section.songs.size} 首",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(
-                        "${section.songs.size} 首",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
-            }
-            TextButton(onClick = { onPlayAll(section.songs) }) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("播放全部")
+                Spacer(Modifier.width(8.dp))
+                SolidPrimaryPill(
+                    text = "播放全部",
+                    icon = Icons.Filled.PlayArrow,
+                    onClick = { onPlayAll(section.songs) }
+                )
             }
         }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             itemsIndexed(section.songs, key = { _, song -> song.id }) { index, song ->
-                ChartSongRow(index = index, song = song, onClick = { onPlaySong(song) })
+                NeriSongRow(
+                    title = song.title,
+                    subtitle = song.artist,
+                    onClick = { onPlaySong(song) },
+                    coverUrl = song.coverUrl,
+                    index = index + 1,
+                    trailing = {
+                        SourceBadge(song.musicSource)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            formatDuration(song.duration),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                )
             }
         }
     }
 }
 
+/** Clean 实心 primary 胶囊按钮。 */
 @Composable
-private fun ChartSongRow(index: Int, song: Music, onClick: () -> Unit) {
-    Card(
+private fun SolidPrimaryPill(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            .clip(CircleShape)
+            .background(colors.primary, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "${index + 1}",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.width(28.dp)
-            )
-            if (!song.coverUrl.isNullOrBlank()) {
-                BiliAsyncImage(
-                    model = song.coverUrl,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(MaterialTheme.shapes.small),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Filled.MusicNote,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    song.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        song.artist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    SourceBadge(song.musicSource)
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                formatDuration(song.duration),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Icon(icon, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.onPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** Clean 筛选胶囊：选中 primary 14% 淡底，未选中 onSurface 6% 底。 */
+@Composable
+private fun CleanChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    leading: @Composable (() -> Unit)? = null
+) {
+    val colors = MaterialTheme.colorScheme
+    val bg by animateColorAsState(
+        targetValue = if (selected) colors.primary.copy(alpha = 0.14f) else colors.onSurface.copy(alpha = 0.06f),
+        animationSpec = NeriMotion.smooth(),
+        label = "chip_bg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) colors.primary else colors.onSurfaceVariant,
+        animationSpec = NeriMotion.smooth(),
+        label = "chip_fg"
+    )
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(bg, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(6.dp))
         }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -315,6 +326,14 @@ private fun ChartsCenterHint(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         content()
     }
+}
+
+@Composable
+private fun LoadingIndicator() {
+    CircularProgressIndicator(
+        color = MaterialTheme.colorScheme.primary,
+        strokeWidth = 3.dp
+    )
 }
 
 @Composable
@@ -349,11 +368,11 @@ private fun ChartsErrorState(message: String, onRetry: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 24.dp)
             )
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onRetry) {
-                Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("重试")
-            }
+            SolidPrimaryPill(
+                text = "重试",
+                icon = Icons.Filled.Replay,
+                onClick = onRetry
+            )
         }
     }
 }

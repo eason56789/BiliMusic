@@ -1,5 +1,6 @@
 package com.bilimusic.ui.screens.favorites
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -7,28 +8,32 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bilimusic.data.model.Music
-import com.bilimusic.data.model.MusicSource
 import com.bilimusic.data.model.Playlist
-import com.bilimusic.ui.components.BiliAsyncImage
 import com.bilimusic.ui.components.SourceBadge
+import com.bilimusic.ui.components.neri.CleanSearchField
+import com.bilimusic.ui.components.neri.NeriLargeTopBar
+import com.bilimusic.ui.components.neri.NeriSongRow
+import com.bilimusic.ui.components.neri.SectionHeader
+import com.bilimusic.ui.theme.neri.NeriMotion
 
 /**
  * 我的收藏页：本地收藏歌曲 + 收藏歌单，支持音源筛选与本地搜索。
@@ -62,81 +67,49 @@ fun FavoritesScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        // 头部
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                Icons.Filled.Favorite,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(24.dp)
-            )
-            Column(Modifier.weight(1f)) {
-                Text("我的收藏", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-                if (library.isNotEmpty()) {
-                    Text(
-                        "共 ${library.size} 首",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+        NeriLargeTopBar(
+            title = "我的收藏",
+            subtitle = if (library.isNotEmpty()) "共 ${library.size} 首" else null,
+            actions = {
+                if (filtered.isNotEmpty()) {
+                    SolidPrimaryPill(
+                        text = "播放全部",
+                        icon = Icons.Filled.PlayArrow,
+                        onClick = { onPlayAll(filtered) }
                     )
                 }
             }
-            if (filtered.isNotEmpty()) {
-                TextButton(onClick = { onPlayAll(filtered) }) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("播放全部")
-                }
-            }
-        }
+        )
 
         // 本地搜索框
-        OutlinedTextField(
+        CleanSearchField(
             value = query,
             onValueChange = viewModel::setQuery,
+            placeholder = "搜索收藏的歌曲",
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            placeholder = { Text("搜索收藏的歌曲") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.setQuery("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "清除")
-                    }
-                }
-            },
-            singleLine = true,
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline
-            )
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            onClear = { viewModel.setQuery("") }
         )
 
         // 音源筛选
         if (availableSources.isNotEmpty()) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
-                    FilterChip(
+                    CleanChoiceChip(
+                        label = "全部",
                         selected = sourceFilter == null,
-                        onClick = { viewModel.setSourceFilter(null) },
-                        label = { Text("全部") }
+                        onClick = { viewModel.setSourceFilter(null) }
                     )
                 }
                 items(availableSources, key = { it.name }) { source ->
-                    FilterChip(
+                    CleanChoiceChip(
+                        label = source.label,
                         selected = sourceFilter == source,
-                        onClick = { viewModel.setSourceFilter(source) },
-                        label = { Text(source.label) }
+                        onClick = { viewModel.setSourceFilter(source) }
                     )
                 }
             }
@@ -157,31 +130,58 @@ fun FavoritesScreen(
 
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (playlists.isNotEmpty()) {
                         item {
-                            Text(
-                                "收藏歌单",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            SectionHeader(
+                                title = "收藏歌单",
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
                             )
                         }
                         items(playlists, key = { it.id }) { playlist ->
-                            FavoritePlaylistRow(playlist = playlist, onClick = { onOpenPlaylist(playlist) })
+                            NeriSongRow(
+                                title = playlist.name,
+                                subtitle = "${playlist.songCount} 首",
+                                onClick = { onOpenPlaylist(playlist) },
+                                coverUrl = playlist.coverUrl,
+                                trailing = {
+                                    Icon(
+                                        Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            )
                         }
                         item { Spacer(Modifier.height(12.dp)) }
                     }
                     itemsIndexed(filtered, key = { _, song -> song.id }) { _, song ->
-                        FavoriteSongRow(
-                            song = song,
+                        NeriSongRow(
+                            title = song.title,
+                            subtitle = song.artist,
                             onClick = { onPlaySong(song) },
-                            onRemove = {
-                                // 既通知宿主，也真正执行取消收藏（默认回调为空时也能生效）
-                                onRemoveFavorite(song)
-                                viewModel.removeFavorite(song)
+                            coverUrl = song.coverUrl,
+                            trailing = {
+                                SourceBadge(song.musicSource)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    formatDuration(song.duration),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                IconButton(onClick = {
+                                    // 既通知宿主，也真正执行取消收藏（默认回调为空时也能生效）
+                                    onRemoveFavorite(song)
+                                    viewModel.removeFavorite(song)
+                                }) {
+                                    Icon(
+                                        Icons.Filled.Favorite,
+                                        contentDescription = "取消收藏",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                         )
                     }
@@ -191,128 +191,68 @@ fun FavoritesScreen(
     }
 }
 
+/** Clean 实心 primary 胶囊按钮。 */
 @Composable
-private fun FavoritePlaylistRow(playlist: Playlist, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = {
-            Text(
-                playlist.name,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        supportingContent = {
-            Text("${playlist.songCount} 首", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        },
-        leadingContent = {
-            Box(Modifier.size(56.dp).clip(MaterialTheme.shapes.small)) {
-                if (!playlist.coverUrl.isNullOrBlank()) {
-                    BiliAsyncImage(
-                        model = playlist.coverUrl,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.QueueMusic,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-            }
-        },
-        trailingContent = {
-            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        },
-        modifier = Modifier.clickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
-    )
+private fun SolidPrimaryPill(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(colors.primary, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.onPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
+/** Clean 筛选胶囊：选中 primary 14% 淡底，未选中 onSurface 6% 底。 */
 @Composable
-private fun FavoriteSongRow(song: Music, onClick: () -> Unit, onRemove: () -> Unit) {
-    Card(
+private fun CleanChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val bg by animateColorAsState(
+        targetValue = if (selected) colors.primary.copy(alpha = 0.14f) else colors.onSurface.copy(alpha = 0.06f),
+        animationSpec = NeriMotion.smooth(),
+        label = "chip_bg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) colors.primary else colors.onSurfaceVariant,
+        animationSpec = NeriMotion.smooth(),
+        label = "chip_fg"
+    )
+    Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            .clip(CircleShape)
+            .background(bg, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (!song.coverUrl.isNullOrBlank()) {
-                BiliAsyncImage(
-                    model = song.coverUrl,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(MaterialTheme.shapes.small),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Filled.QueueMusic,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    song.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        song.artist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    SourceBadge(song.musicSource)
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                formatDuration(song.duration),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            IconButton(onClick = onRemove) {
-                Icon(
-                    Icons.Filled.Favorite,
-                    contentDescription = "取消收藏",
-                    tint = MaterialTheme.colorScheme.error
-                )
-            }
-        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
