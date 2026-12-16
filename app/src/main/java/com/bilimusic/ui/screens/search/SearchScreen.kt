@@ -1,50 +1,48 @@
 package com.bilimusic.ui.screens.search
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.bilimusic.data.api.netease.NeteaseSong
-import com.bilimusic.data.api.netease.NeteaseSongParser
-import com.bilimusic.ui.components.LocalIsBackgroundActive
 import com.bilimusic.data.model.Music
-import com.bilimusic.data.model.DownloadTask
-import com.bilimusic.data.model.DownloadStatus
+import com.bilimusic.ui.components.LocalIsBackgroundActive
+import com.bilimusic.ui.components.LocalDownloadedSongIds
 import com.bilimusic.ui.components.BiliAsyncImage
 import com.bilimusic.ui.theme.bounceSpring
 import com.bilimusic.ui.theme.bounceGentle
-import kotlinx.coroutines.delay
 import com.bilimusic.data.model.BilibiliVideo
 import com.bilimusic.player.MusicPlayer
+import com.bilimusic.ui.components.neri.*
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 
 @Composable
 fun SearchScreen(
@@ -80,245 +78,279 @@ fun SearchScreen(
     // Playlist selection dialog (single or batch)
     if (showPlaylistDialog) {
         val isBatch = uiState.isSelecting
-        AlertDialog(
+        NeriAlertDialog(
             onDismissRequest = { showPlaylistDialog = false; pendingVideo = null },
-            title = { Text("添加到歌单") },
-            text = {
-                if (playlistUiState.playlists.isEmpty()) {
-                    Text("还没有歌单，请先去歌单页面创建")
-                } else {
-                    LazyColumn {
-                        items(playlistUiState.playlists) { playlist ->
-                            ListItem(
-                                headlineContent = { Text(playlist.name) },
-                                supportingContent = { Text("${playlist.songCount ?: ""}首") },
-                                modifier = Modifier.clickable {
-                                    if (isBatch) viewModel.batchAddToPlaylist(playlist.id)
-                                    else if (pendingVideo != null) viewModel.addToPlaylist(pendingVideo!!, playlist.id)
-                                    showPlaylistDialog = false
-                                    pendingVideo = null
-                                },
-                                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showPlaylistDialog = false; pendingVideo = null }) { Text("取消") } }
-        )
-    }
-
-    // Error dialog
-    if (uiState.errorTitle != null && uiState.error != null) {
-        AlertDialog(
-            onDismissRequest = { viewModel.clearError() },
-            title = { Text(uiState.errorTitle ?: "错误") },
-            text = { Text(uiState.error ?: "错误") },
+            title = "添加到歌单",
             confirmButton = {
-                TextButton(onClick = { viewModel.clearError() }) {
-                    Text("确定")
-                }
+                TextButton(onClick = { showPlaylistDialog = false; pendingVideo = null }) { Text("取消") }
             }
-        )
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        val showOverlay = showArtistDetail != null || uiState.neteasePreviewPlaylistId != null
-        Column(modifier = Modifier.fillMaxSize().alpha(if (showOverlay) 0f else 1f)) {
-        // Batch action bar
-        if (uiState.isSelecting) {
-            Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)) {
-                Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("已选", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                    TextButton(onClick = { viewModel.selectAll() }) { Text("全选") }
-                    IconButton(onClick = { showPlaylistDialog = true }) { Icon(Icons.Filled.PlaylistAdd, "添加到歌单") }
-                    IconButton(onClick = { viewModel.batchDownload() }) { Icon(Icons.Filled.Download, "下载") }
-                    IconButton(onClick = { viewModel.exitSelectionMode() }) { Icon(Icons.Outlined.Close, "取消") }
-                }
-            }
-        }
-
-        // Search Bar (hide in selection mode)
-        if (!uiState.isSelecting) {
-            // Source toggle chip row
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = uiState.searchSource == 0,
-                    onClick = { viewModel.setSearchSource(0); if (uiState.isShowingResults && uiState.searchSource != 0) doSearch(uiState.query) },
-                    label = { Text("哔哩哔哩") },
-                    leadingIcon = { Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp)) }
-                )
-                FilterChip(
-                    selected = uiState.searchSource == 1,
-                    onClick = { viewModel.setSearchSource(1); if (uiState.isShowingResults && uiState.searchSource != 1) doSearch(uiState.query) },
-                    label = { Text("网易云") },
-                    leadingIcon = { Icon(Icons.Filled.MusicNote, null, Modifier.size(16.dp)) }
-                )
-                Spacer(Modifier.weight(1f))
-                // 每日推荐刷新按钮（有搜索结果时也可重新加载）
-                IconButton(
-                    onClick = {
-                        viewModel.hideResults()
-                        viewModel.loadRecommendedContent()
-                    },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        Icons.Filled.Refresh,
-                        contentDescription = "加载每日推荐",
-                        tint = if (uiState.isLoadingRecommend) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                               else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            SearchBar(
-                query = uiState.query,
-                onQueryChange = { viewModel.onQueryChange(it) },
-                onSearch = { doSearch(it) },
-                onClear = { viewModel.onQueryChange("") },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-            // Netease search type chips
-            if (uiState.searchSource == 1 && !uiState.isSelecting) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SuggestionChip(
-                        onClick = { viewModel.setNeteaseSearchType(0) },
-                        label = { Text("歌曲") }
-                    )
-                    SuggestionChip(
-                        onClick = { viewModel.setNeteaseSearchType(1) },
-                        label = { Text("歌单") }
-                    )
-                    SuggestionChip(
-                        onClick = { viewModel.setNeteaseSearchType(2) },
-                        label = { Text("歌手") }
-                    )
-                }
-            }
-            // 搜索建议
-            if (suggestions.isNotEmpty() && !uiState.isShowingResults) {
-                androidx.compose.foundation.lazy.LazyRow(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(suggestions.size) { i ->
-                        SuggestionChip(
-                            onClick = {
-                                viewModel.onQueryChange(suggestions[i])
-                                doSearch(suggestions[i])
+        ) {
+            if (playlistUiState.playlists.isEmpty()) {
+                Text("还没有歌单，请先去歌单页面创建")
+            } else {
+                LazyColumn {
+                    items(playlistUiState.playlists) { playlist ->
+                        ListItem(
+                            headlineContent = { Text(playlist.name) },
+                            supportingContent = { Text("${playlist.songCount ?: ""}首") },
+                            modifier = Modifier.clickable {
+                                if (isBatch) viewModel.batchAddToPlaylist(playlist.id)
+                                else if (pendingVideo != null) viewModel.addToPlaylist(pendingVideo!!, playlist.id)
+                                showPlaylistDialog = false
+                                pendingVideo = null
                             },
-                            label = { Text(suggestions[i], maxLines = 1) }
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                         )
                     }
                 }
             }
         }
+    }
 
-        // 获取搜索建议
-        LaunchedEffect(uiState.query) {
-            if (!uiState.isShowingResults) viewModel.fetchSuggestions(uiState.query)
+    // Error dialog
+    if (uiState.errorTitle != null && uiState.error != null) {
+        NeriAlertDialog(
+            onDismissRequest = { viewModel.clearError() },
+            title = uiState.errorTitle ?: "错误",
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearError() }) {
+                    Text("确定")
+                }
+            }
+        ) {
+            Text(uiState.error ?: "错误")
         }
+    }
 
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (uiState.isShowingResults) {
-                AnimatedContent(
-                    targetState = uiState.searchSource,
-                    transitionSpec = {
-                        fadeIn(animationSpec = bounceSpring()) togetherWith fadeOut(animationSpec = bounceSpring())
+    Box(modifier = Modifier.fillMaxSize()) {
+        val showOverlay = showArtistDetail != null || uiState.neteasePreviewPlaylistId != null
+        Column(modifier = Modifier.fillMaxSize().alpha(if (showOverlay) 0f else 1f)) {
+            // Batch action bar
+            if (uiState.isSelecting) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                ) {
+                    Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("已选", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                        TextButton(onClick = { viewModel.selectAll() }) { Text("全选") }
+                        IconButton(onClick = { showPlaylistDialog = true }) { Icon(Icons.Filled.PlaylistAdd, "添加到歌单") }
+                        IconButton(onClick = { viewModel.batchDownload() }) { Icon(Icons.Filled.Download, "下载") }
+                        IconButton(onClick = { viewModel.exitSelectionMode() }) { Icon(Icons.Outlined.Close, "取消") }
+                    }
+                }
+            }
+
+            // Header + controls (hide in selection mode)
+            if (!uiState.isSelecting) {
+                NeriLargeTopBar(
+                    title = "发现音乐",
+                    actions = {
+                        IconButton(
+                            onClick = {
+                                viewModel.hideResults()
+                                viewModel.loadRecommendedContent()
+                            },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.Refresh,
+                                contentDescription = "加载每日推荐",
+                                tint = if (uiState.isLoadingRecommend) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                )
+
+                CleanSearchField(
+                    value = uiState.query,
+                    onValueChange = { viewModel.onQueryChange(it) },
+                    placeholder = "搜索音乐、UP主、视频…",
+                    onSearch = { doSearch(uiState.query) },
+                    onClear = { viewModel.onQueryChange("") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding)
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                // Source toggle segmented tabs
+                CleanSegmentedTabs(
+                    options = listOf("哔哩哔哩", "网易云"),
+                    selectedIndex = uiState.searchSource,
+                    onSelect = { idx ->
+                        viewModel.setSearchSource(idx)
+                        if (uiState.isShowingResults) doSearch(uiState.query)
                     },
-                    label = "search_source_transition"
-                ) { source ->
-                    if (source == 0) {
-                    SearchResults(
-                        results = uiState.searchResults,
-                        isSearching = uiState.isSearching,
-                        error = uiState.error,
-                        isSelecting = uiState.isSelecting,
-                        selectedIds = uiState.selectedIds,
-                        onPlay = { video ->
-                            if (uiState.isSelecting) viewModel.toggleSelection(video.bvid)
-                            else { viewModel.playSong(video); onPlaySong(video) }
-                        },
-                        onDownload = { viewModel.downloadSong(it) },
-                        onShare = { video ->
-                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(android.content.Intent.EXTRA_TEXT, "https://www.bilibili.com/video/${video.bvid}")
-                                putExtra(android.content.Intent.EXTRA_SUBJECT, video.title)
-                            }
-                            context.startActivity(android.content.Intent.createChooser(intent, "分享到"))
-                        },
-                        onAddToPlaylist = { video -> pendingVideo = video; showPlaylistDialog = true },
-                        onLongPress = { viewModel.enterSelectionMode(it.bvid) },
-                        onLoadMore = { viewModel.loadMore() },
-                        onClearError = { viewModel.clearError() }
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding)
+                )
+
+                // Netease search type tabs
+                if (uiState.searchSource == 1) {
+                    Spacer(Modifier.height(8.dp))
+                    CleanSegmentedTabs(
+                        options = listOf("歌曲", "歌单", "歌手"),
+                        selectedIndex = uiState.neteaseSearchType,
+                        onSelect = { viewModel.setNeteaseSearchType(it) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding)
                     )
-                } else {
-                    AnimatedContent(
-                        targetState = uiState.neteaseSearchType,
-                        transitionSpec = {
-                            fadeIn(animationSpec = tween(200)) togetherWith
-                                    fadeOut(animationSpec = tween(150))
-                        },
-                        label = "netease_tab_transition"
-                    ) { tab ->
-                        when (tab) {
-                            1 -> NeteasePlaylistResults(
-                                playlists = uiState.neteasePlaylists,
-                                isSearching = uiState.isSearching,
-                                onPlaylistClick = { pl ->
-                                    val found = uiState.neteasePlaylists.find { it.id == pl }
-                                    if (found != null) viewModel.previewNeteasePlaylist(found.id, found.name)
-                                }
-                            )
-                            2 -> ArtistResultList(
-                                results = uiState.neteaseArtists,
-                                isSearching = uiState.isSearching,
-                                onArtistClick = { artist ->
-                                    showArtistDetail = artist
-                                }
-                            )
-                            else -> NeteaseSearchResults(
-                                results = uiState.neteaseResults,
-                                isSearching = uiState.isSearching,
-                                onPlay = { song -> viewModel.playSongFromSearch(song) },
-                                onDownload = { song -> viewModel.downloadNeteaseSong(song) },
-                                onAddToPlaylist = { song ->
-                                    pendingVideo = null
-                                    showPlaylistDialog = true
+                }
+
+                // 搜索建议
+                if (suggestions.isNotEmpty() && !uiState.isShowingResults) {
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(suggestions.size) { i ->
+                            NeriChoiceChip(
+                                text = suggestions[i],
+                                selected = false,
+                                onClick = {
+                                    viewModel.onQueryChange(suggestions[i])
+                                    doSearch(suggestions[i])
                                 }
                             )
                         }
                     }
                 }
+
+                // 搜索历史
+                if (uiState.searchHistory.isNotEmpty() && !uiState.isShowingResults) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("搜索历史", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { viewModel.clearHistory() }) {
+                            Text("清空", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(uiState.searchHistory, key = { it.id }) { item ->
+                            HistoryChip(
+                                query = item.query,
+                                onClick = {
+                                    viewModel.onQueryChange(item.query)
+                                    doSearch(item.query)
+                                },
+                                onDelete = { viewModel.deleteHistoryItem(item.id) }
+                            )
+                        }
+                    }
                 }
-            } else {
-                // Recommended content (热力飙升 / 私人雷达 / 每日推荐)
-                RecommendedContent(
-                    hotSongs = uiState.hotSongs,
-                    radarSongs = uiState.radarSongs,
-                    dailySongs = uiState.dailySongs,
-                    playlists = uiState.recommendedPlaylists,
-                    isLoading = uiState.isLoadingRecommend,
-                    error = uiState.recommendError,
-                    onPlaySong = { song -> viewModel.playSongFromSearch(song) },
-                    onPlaylistClick = { pl -> viewModel.previewNeteasePlaylist(pl.id, pl.name) },
-                    onRefresh = { viewModel.loadRecommendedContent() }
-                )
+            }
+
+            // 获取搜索建议
+            LaunchedEffect(uiState.query) {
+                if (!uiState.isShowingResults) viewModel.fetchSuggestions(uiState.query)
+            }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (uiState.isShowingResults) {
+                    AnimatedContent(
+                        targetState = uiState.searchSource,
+                        transitionSpec = {
+                            fadeIn(animationSpec = bounceSpring()) togetherWith fadeOut(animationSpec = bounceSpring())
+                        },
+                        label = "search_source_transition"
+                    ) { source ->
+                        if (source == 0) {
+                            SearchResults(
+                                results = uiState.searchResults,
+                                isSearching = uiState.isSearching,
+                                error = uiState.error,
+                                isSelecting = uiState.isSelecting,
+                                selectedIds = uiState.selectedIds,
+                                onPlay = { video ->
+                                    if (uiState.isSelecting) viewModel.toggleSelection(video.bvid)
+                                    else { viewModel.playSong(video); onPlaySong(video) }
+                                },
+                                onDownload = { viewModel.downloadSong(it) },
+                                onShare = { video ->
+                                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(android.content.Intent.EXTRA_TEXT, "https://www.bilibili.com/video/${video.bvid}")
+                                        putExtra(android.content.Intent.EXTRA_SUBJECT, video.title)
+                                    }
+                                    context.startActivity(android.content.Intent.createChooser(intent, "分享到"))
+                                },
+                                onAddToPlaylist = { video -> pendingVideo = video; showPlaylistDialog = true },
+                                onLongPress = { viewModel.enterSelectionMode(it.bvid) },
+                                onLoadMore = { viewModel.loadMore() },
+                                onClearError = { viewModel.clearError() }
+                            )
+                        } else {
+                            AnimatedContent(
+                                targetState = uiState.neteaseSearchType,
+                                transitionSpec = {
+                                    fadeIn(animationSpec = tween(200)) togetherWith
+                                            fadeOut(animationSpec = tween(150))
+                                },
+                                label = "netease_tab_transition"
+                            ) { tab ->
+                                when (tab) {
+                                    1 -> NeteasePlaylistResults(
+                                        playlists = uiState.neteasePlaylists,
+                                        isSearching = uiState.isSearching,
+                                        onPlaylistClick = { pl ->
+                                            val found = uiState.neteasePlaylists.find { it.id == pl }
+                                            if (found != null) viewModel.previewNeteasePlaylist(found.id, found.name)
+                                        }
+                                    )
+                                    2 -> ArtistResultList(
+                                        results = uiState.neteaseArtists,
+                                        isSearching = uiState.isSearching,
+                                        onArtistClick = { artist ->
+                                            showArtistDetail = artist
+                                        }
+                                    )
+                                    else -> NeteaseSearchResults(
+                                        results = uiState.neteaseResults,
+                                        isSearching = uiState.isSearching,
+                                        onPlay = { song -> viewModel.playSongFromSearch(song) },
+                                        onDownload = { song -> viewModel.downloadNeteaseSong(song) },
+                                        onAddToPlaylist = { song ->
+                                            pendingVideo = null
+                                            showPlaylistDialog = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Recommended content (热力飙升 / 私人雷达 / 每日推荐)
+                    RecommendedContent(
+                        hotSongs = uiState.hotSongs,
+                        radarSongs = uiState.radarSongs,
+                        dailySongs = uiState.dailySongs,
+                        playlists = uiState.recommendedPlaylists,
+                        isLoading = uiState.isLoadingRecommend,
+                        error = uiState.recommendError,
+                        onPlaySong = { song -> viewModel.playSongFromSearch(song) },
+                        onPlaylistClick = { pl -> viewModel.previewNeteasePlaylist(pl.id, pl.name) },
+                        onRefresh = { viewModel.loadRecommendedContent() }
+                    )
+                }
             }
         }
-    }
 
-    SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp))
+        SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
 
     // Artist detail overlay (full screen, outside main Box)
@@ -353,43 +385,6 @@ fun SearchScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SearchBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSearch: (String) -> Unit,
-    onClear: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        placeholder = { Text("搜索音乐、UP主、视频…") },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "搜索") },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = onClear) {
-                    Icon(Icons.Outlined.Close, contentDescription = "取消")
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-        ),
-        modifier = modifier,
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-            imeAction = androidx.compose.ui.text.input.ImeAction.Search
-        ),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-            onSearch = { onSearch(query) }
-        )
-    )
-}
-
 // ===== 推荐内容（热力飙升、私人雷达、每日推荐） =====
 @Composable
 private fun RecommendedContent(
@@ -415,7 +410,7 @@ private fun RecommendedContent(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = if (error.isNullOrBlank()) "加载推荐失败(｡ŏ﹏ŏ)"
-                           else "加载推荐失败(｡ŏ﹏ŏ)，错误详情：$error",
+                    else "加载推荐失败(｡ŏ﹏ŏ)，错误详情：$error",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -428,19 +423,26 @@ private fun RecommendedContent(
         return
     }
 
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)
+    ) {
         // 热力飙升
         if (hotSongs.isNotEmpty()) {
             item {
-                RecommendSectionHeader(title = "热力飙升", count = hotSongs.size)
+                SectionHeader(
+                    title = "热力飙升",
+                    trailingText = "${hotSongs.size} 首",
+                    modifier = Modifier.padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding)
+                )
             }
             item {
-                androidx.compose.foundation.lazy.LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = LocalNeriDesign.current.pageHorizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(hotSongs.take(15), key = { "${it.id}_hot" }) { song ->
-                        NeteaseSongCard(song = song, onClick = { onPlaySong(song) })
+                        NeteaseSongRailCard(song = song, onClick = { onPlaySong(song) })
                     }
                 }
             }
@@ -449,15 +451,19 @@ private fun RecommendedContent(
         // 私人雷达
         if (radarSongs.isNotEmpty()) {
             item {
-                RecommendSectionHeader(title = "私人雷达", count = radarSongs.size)
+                SectionHeader(
+                    title = "私人雷达",
+                    trailingText = "${radarSongs.size} 首",
+                    modifier = Modifier.padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding)
+                )
             }
             item {
-                androidx.compose.foundation.lazy.LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = LocalNeriDesign.current.pageHorizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(radarSongs.take(15), key = { "${it.id}_radar" }) { song ->
-                        NeteaseSongCard(song = song, onClick = { onPlaySong(song) })
+                        NeteaseSongRailCard(song = song, onClick = { onPlaySong(song) })
                     }
                 }
             }
@@ -466,15 +472,19 @@ private fun RecommendedContent(
         // 每日推荐
         if (dailySongs.isNotEmpty()) {
             item {
-                RecommendSectionHeader(title = "每日推荐", count = dailySongs.size)
+                SectionHeader(
+                    title = "每日推荐",
+                    trailingText = "${dailySongs.size} 首",
+                    modifier = Modifier.padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding)
+                )
             }
             item {
-                androidx.compose.foundation.lazy.LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = LocalNeriDesign.current.pageHorizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(dailySongs.take(15), key = { "${it.id}_daily" }) { song ->
-                        NeteaseSongCard(song = song, onClick = { onPlaySong(song) })
+                        NeteaseSongRailCard(song = song, onClick = { onPlaySong(song) })
                     }
                 }
             }
@@ -483,157 +493,118 @@ private fun RecommendedContent(
         // 为你推荐
         if (playlists.isNotEmpty()) {
             item {
-                RecommendSectionHeader(title = "为你推荐", count = playlists.size)
+                SectionHeader(
+                    title = "为你推荐",
+                    trailingText = "${playlists.size} 个歌单",
+                    modifier = Modifier.padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding)
+                )
             }
-            items(playlists, key = { it.id }) { pl ->
-                RecommendPlaylistItem(playlist = pl, onClick = { onPlaylistClick(pl) })
-            }
-        }
-
-        item { Spacer(Modifier.height(80.dp)) }
-    }
-}
-
-@Composable
-private fun RecommendSectionHeader(title: String, count: Int) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-        Text("$count 首", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun NeteaseSongCard(
-    song: com.bilimusic.data.api.netease.NeteaseSong,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier.width(140.dp).clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        shape = MaterialTheme.shapes.large
-    ) {
-        Column {
-            Box(Modifier.size(140.dp)) {
-                if (song.coverUrl != null) {
-                    BiliAsyncImage(
-                        model = song.coverUrl,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.large),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize().background(Color.Transparent), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.MusicNote, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = LocalNeriDesign.current.pageHorizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(playlists, key = { it.id }) { pl ->
+                        RecommendPlaylistCard(playlist = pl, onClick = { onPlaylistClick(pl) })
                     }
                 }
             }
-            Column(Modifier.padding(8.dp)) {
-                Text(song.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
-                Text(song.artistName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
         }
     }
 }
-            
+
+/** 推荐区歌曲横滑卡：1:1 封面 + 下方标题/作者 */
 @Composable
-private fun RecommendPlaylistItem(
+private fun NeteaseSongRailCard(
+    song: com.bilimusic.data.api.netease.NeteaseSong,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(132.dp)
+            .clickable(onClick = onClick)
+    ) {
+        BiliAsyncImage(
+            model = song.coverUrl,
+            contentDescription = null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(LocalNeriDesign.current.coverLargeShape),
+            contentScale = ContentScale.Crop
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(song.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+        Text(song.artistName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** 推荐歌单横滑卡：1:1 封面 + 底部渐变标签带（模拟 Neri 底部模糊标签带） */
+@Composable
+private fun RecommendPlaylistCard(
     playlist: com.bilimusic.data.api.netease.NeteasePlaylist,
     onClick: () -> Unit
 ) {
-    ListItem(
-        headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface) },
-        supportingContent = { Text("${playlist.songCount} 首 · ${playlist.nickname}", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-        leadingContent = {
-            Box(Modifier.size(48.dp).clip(MaterialTheme.shapes.small).background(Color.Transparent), contentAlignment = Alignment.Center) {
-                if (playlist.coverUrl != null) {
-                    BiliAsyncImage(model = playlist.coverUrl, null, Modifier.fillMaxSize(), ContentScale.Crop)
-                } else {
-                    Icon(Icons.Filled.QueueMusic, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        },
-        modifier = Modifier.clickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    )
+    NeriCard(
+        modifier = Modifier
+            .width(132.dp)
+            .clickable(onClick = onClick),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        onClick = null
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            BiliAsyncImage(
+                model = playlist.coverUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))
+                    )
+            )
+            Text(
+                text = playlist.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp)
+            )
+        }
+    }
 }
 
+/** Clean 圆角小 chip（历史建议词，带删除入口） */
 @Composable
-private fun SearchHistory(
-    history: List<com.bilimusic.data.model.SearchHistory>,
-    onItemClick: (com.bilimusic.data.model.SearchHistory) -> Unit,
-    onDeleteItem: (com.bilimusic.data.model.SearchHistory) -> Unit,
-    onClearAll: () -> Unit
+private fun HistoryChip(
+    query: String,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        if (history.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Outlined.History,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        "暂无搜索记录",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "搜索历史",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                TextButton(onClick = onClearAll) {
-                    Text("清空", style = MaterialTheme.typography.labelMedium)
-                }
-            }
-
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(history, key = { it.id }) { item ->
-                    ListItem(
-                        headlineContent = { Text(item.query) },
-                        leadingContent = {
-                            Icon(
-                                Icons.Outlined.Schedule,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        trailingContent = {
-                            IconButton(onClick = { onDeleteItem(item) }) {
-                                Icon(
-                                    Icons.Outlined.Close,
-                                    contentDescription = "删除",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        },
-                        modifier = Modifier.combinedClickable(
-                            onClick = { onItemClick(item) }
-                        ),
-                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
-                    )
-                }
-            }
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(colors.onSurface.copy(alpha = 0.06f), CircleShape)
+            .clickable(onClick = onClick)
+            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = query,
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.onSurfaceVariant,
+            maxLines = 1
+        )
+        Spacer(Modifier.width(6.dp))
+        IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
+            Icon(Icons.Outlined.Close, contentDescription = "删除", modifier = Modifier.size(14.dp), tint = colors.onSurfaceVariant)
         }
     }
 }
@@ -682,10 +653,14 @@ private fun SearchResults(
                 }
             }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+            ) {
                 itemsIndexed(results, key = { idx, item -> "${item.bvid}_$idx" }) { index, video ->
                     SearchResultItem(
                         video = video,
+                        index = index,
                         isSelecting = isSelecting,
                         isChecked = selectedIds.contains(video.bvid),
                         onPlay = { onPlay(video) },
@@ -724,6 +699,7 @@ private fun SearchResults(
 @Composable
 private fun SearchResultItem(
     video: BilibiliVideo,
+    index: Int,
     isSelecting: Boolean = false,
     isChecked: Boolean = false,
     onPlay: () -> Unit,
@@ -734,73 +710,48 @@ private fun SearchResultItem(
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .combinedClickable(
-                onClick = { if (isSelecting) onPlay() else onPlay() },
-                onLongClick = if (!isSelecting) onLongPress else null
-            ),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isChecked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                else androidx.compose.ui.graphics.Color.Transparent
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    NeriSongRow(
+        title = video.title,
+        subtitle = video.author,
+        onClick = onPlay,
+        index = index,
+        coverUrl = video.coverUrl,
+        onLongClick = if (!isSelecting) onLongPress else null,
+        highlightColor = if (isChecked) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else null,
+        trailing = {
             if (isSelecting) {
                 Checkbox(checked = isChecked, onCheckedChange = { onPlay() }, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.width(8.dp))
+            } else {
+                IconButton(onClick = onDownload, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.Download, "下载", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                }
             }
-
-            BiliAsyncImage(
-                model = video.coverUrl, contentDescription = "封面",
-                modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.small),
-                contentScale = ContentScale.Crop
-            )
-            Spacer(Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(video.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(video.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        },
+        onMoreClick = { showMenu = true },
+        footer = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (video.bvid in LocalDownloadedSongIds.current) {
+                    Icon(Icons.Filled.CheckCircle, contentDescription = "已下载", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(4.dp))
-                    // 已下载小勾（全局持久化）
-                    if (video.bvid in com.bilimusic.ui.components.LocalDownloadedSongIds.current) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = "已下载", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Text(formatDuration(video.duration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-
-            if (!isSelecting) {
-                IconButton(onClick = onPlay) { Icon(Icons.Filled.PlayArrow, "播放", tint = MaterialTheme.colorScheme.primary) }
-                IconButton(onClick = onDownload) { Icon(Icons.Filled.Download, "下载", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Box {
-                    IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, "更多", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        val ctx = androidx.compose.ui.platform.LocalContext.current
-                        DropdownMenuItem(text = { Text("在哔哩哔哩App中打开") }, onClick = {
-                            showMenu = false
-                            try {
-                                ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                    data = android.net.Uri.parse("bilibili://video/${video.bvid}")
-                                    setPackage("tv.danmaku.bili")
-                                })
-                            } catch (_: Exception) {}
-                        }, leadingIcon = { Icon(Icons.Filled.OpenInBrowser, null) })
-                        DropdownMenuItem(text = { Text("分享") }, onClick = { showMenu = false; onShare() }, leadingIcon = { Icon(Icons.Filled.Share, null) })
-                        DropdownMenuItem(text = { Text("添加到歌单") }, onClick = { showMenu = false; onAddToPlaylist() }, leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null) })
-                    }
-                }
+                Text(formatDuration(video.duration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    )
+
+    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        DropdownMenuItem(text = { Text("在哔哩哔哩App中打开") }, onClick = {
+            showMenu = false
+            try {
+                ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                    data = android.net.Uri.parse("bilibili://video/${video.bvid}")
+                    setPackage("tv.danmaku.bili")
+                })
+            } catch (_: Exception) {}
+        }, leadingIcon = { Icon(Icons.Filled.OpenInBrowser, null) })
+        DropdownMenuItem(text = { Text("分享") }, onClick = { showMenu = false; onShare() }, leadingIcon = { Icon(Icons.Filled.Share, null) })
+        DropdownMenuItem(text = { Text("添加到歌单") }, onClick = { showMenu = false; onAddToPlaylist() }, leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null) })
     }
 }
 
@@ -837,10 +788,14 @@ private fun NeteaseSearchResults(
             }
         }
     } else {
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+        ) {
             itemsIndexed(results, key = { _, s -> s.id }) { index, song ->
                 NeteaseSongItem(
                     song = song,
+                    index = index,
                     onPlay = { onPlay(song) },
                     onDownload = { onDownload(song) },
                     onAddToPlaylist = { onAddToPlaylist(song) }
@@ -854,65 +809,53 @@ private fun NeteaseSearchResults(
 @Composable
 private fun NeteaseSongItem(
     song: com.bilimusic.data.api.netease.NeteaseSong,
+    index: Int,
     onPlay: () -> Unit,
     onDownload: () -> Unit = {},
     onAddToPlaylist: () -> Unit = {}
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).combinedClickable(onClick = onPlay),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (song.coverUrl != null) {
-                BiliAsyncImage(model = song.coverUrl, contentDescription = "封面",
-                    modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.small), contentScale = ContentScale.Crop)
-            } else Box(Modifier.size(56.dp).clip(MaterialTheme.shapes.small).background(Color.Transparent), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.MusicNote, null, Modifier.size(28.dp))
+    NeriSongRow(
+        title = song.name,
+        subtitle = song.artistName,
+        onClick = onPlay,
+        index = index,
+        coverUrl = song.coverUrl,
+        trailing = {
+            IconButton(onClick = onDownload, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Download, "下载", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(song.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(song.artistName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Spacer(Modifier.width(4.dp))
-                    Text(formatDuration(song.duration / 1000), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            IconButton(onClick = onPlay) { Icon(Icons.Filled.PlayArrow, "播放", tint = MaterialTheme.colorScheme.primary) }
-            IconButton(onClick = onDownload) { Icon(Icons.Filled.Download, "下载", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Box {
-                IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, "更多", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    DropdownMenuItem(text = { Text("分享") }, onClick = {
-                        showMenu = false
-                        try {
-                            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(android.content.Intent.EXTRA_TEXT, "【${song.name}】- ${song.artistName}\nhttps://music.163.com/song?id=${song.id}")
-                                putExtra(android.content.Intent.EXTRA_SUBJECT, song.name)
-                            }.let { android.content.Intent.createChooser(it, "分享") })
-                        } catch (_: Exception) {}
-                    }, leadingIcon = { Icon(Icons.Filled.Share, null) })
-                    DropdownMenuItem(text = { Text("在哔哩哔哩搜索") }, onClick = {
-                        showMenu = false
-                        try {
-                            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                data = android.net.Uri.parse("https://search.bilibili.com/all?keyword=${java.net.URLEncoder.encode(song.name + " " + song.artistName, "UTF-8")}")
-                            })
-                        } catch (_: Exception) {}
-                    }, leadingIcon = { Icon(Icons.Filled.OpenInBrowser, null) })
-                    DropdownMenuItem(text = { Text("添加到歌单") }, onClick = {
-                        showMenu = false; onAddToPlaylist()
-                    }, leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null) })
-                }
-            }
+        },
+        onMoreClick = { showMenu = true },
+        footer = {
+            Text(formatDuration(song.duration / 1000), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    )
+
+    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        DropdownMenuItem(text = { Text("分享") }, onClick = {
+            showMenu = false
+            try {
+                ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, "【${song.name}】- ${song.artistName}\nhttps://music.163.com/song?id=${song.id}")
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, song.name)
+                }.let { android.content.Intent.createChooser(it, "分享") })
+            } catch (_: Exception) {}
+        }, leadingIcon = { Icon(Icons.Filled.Share, null) })
+        DropdownMenuItem(text = { Text("在哔哩哔哩搜索") }, onClick = {
+            showMenu = false
+            try {
+                ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                    data = android.net.Uri.parse("https://search.bilibili.com/all?keyword=${java.net.URLEncoder.encode(song.name + " " + song.artistName, "UTF-8")}")
+                })
+            } catch (_: Exception) {}
+        }, leadingIcon = { Icon(Icons.Filled.OpenInBrowser, null) })
+        DropdownMenuItem(text = { Text("添加到歌单") }, onClick = {
+            showMenu = false; onAddToPlaylist()
+        }, leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null) })
     }
 }
 
@@ -934,22 +877,35 @@ fun NeteasePlaylistResults(
             }
         }
     } else {
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+        ) {
             items(playlists, key = { it.id }) { pl ->
-                ListItem(
-                    headlineContent = { Text(pl.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { Text("${pl.songCount} 首 · ${pl.nickname}") },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = {
-                        if (pl.coverUrl != null) {
-                            BiliAsyncImage(model = pl.coverUrl, contentDescription = "封面",
-                                modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.small), contentScale = ContentScale.Crop)
-                        } else Box(Modifier.size(56.dp).clip(MaterialTheme.shapes.small).background(Color.Transparent), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.QueueMusic, null, Modifier.size(28.dp))
+                NeriCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    onClick = { onPlaylistClick(pl.id) }
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BiliAsyncImage(
+                            model = pl.coverUrl,
+                            contentDescription = "封面",
+                            modifier = Modifier.size(56.dp).clip(LocalNeriDesign.current.coverSmallShape),
+                            contentScale = ContentScale.Crop
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(pl.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                            Text("${pl.songCount} 首 · ${pl.nickname}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                    },
-                    modifier = Modifier.combinedClickable(onClick = { onPlaylistClick(pl.id) })
-                )
+                        Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
     }
@@ -973,29 +929,33 @@ fun ArtistResultList(
             }
         }
     } else {
-        LazyColumn(Modifier.fillMaxSize()) {
-            itemsIndexed(results, key = { _, s -> s.id }) { index, artist ->
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+        ) {
+            itemsIndexed(results, key = { _, s -> s.id }) { _, artist ->
                 val alpha by androidx.compose.animation.core.animateFloatAsState(
                     targetValue = 1f,
                     animationSpec = bounceGentle(),
                     label = "fade"
                 )
                 Box(modifier = Modifier.graphicsLayer(alpha = alpha)) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).combinedClickable(onClick = { onArtistClick(artist) }),
-                        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    NeriCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        onClick = { onArtistClick(artist) }
                     ) {
-                        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (artist.coverUrl != null) {
-                                BiliAsyncImage(model = artist.coverUrl, contentDescription = "头像",
-                                    modifier = Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape), contentScale = ContentScale.Crop)
-                            } else Box(Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.Transparent), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.Person, null, Modifier.size(28.dp))
-                            }
+                        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            BiliAsyncImage(
+                                model = artist.coverUrl,
+                                contentDescription = "头像",
+                                modifier = Modifier.size(56.dp).clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(artist.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(artist.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
                                 Text("歌手", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1055,7 +1015,7 @@ private fun NeteasePlaylistPreviewScreen(
                         },
                         leadingContent = {
                             if (song.coverUrl != null) {
-                                BiliAsyncImage(model = song.coverUrl, null, Modifier.size(40.dp).clip(MaterialTheme.shapes.small), ContentScale.Crop)
+                                BiliAsyncImage(model = song.coverUrl, null, Modifier.size(40.dp).clip(LocalNeriDesign.current.coverSmallShape), ContentScale.Crop)
                             } else Icon(Icons.Filled.MusicNote, null)
                         },
                         trailingContent = {
@@ -1074,7 +1034,7 @@ private fun NeteasePlaylistPreviewScreen(
                             }
                         },
                         modifier = Modifier.clickable { onPlaySong(index) },
-                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
                 }
             }
@@ -1082,3 +1042,22 @@ private fun NeteasePlaylistPreviewScreen(
     }
 }
 
+/** Clean 配色圆角弹窗（保留全部回调，仅替换外观） */
+@Composable
+private fun NeriAlertDialog(
+    onDismissRequest: () -> Unit,
+    title: String,
+    confirmButton: @Composable () -> Unit,
+    content: @Composable () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        shape = LocalNeriDesign.current.dialogShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = { content() },
+        confirmButton = confirmButton
+    )
+}

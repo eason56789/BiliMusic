@@ -1,11 +1,6 @@
 package com.bilimusic.ui.screens.search
 
 import android.widget.Toast
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -17,16 +12,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilimusic.data.api.BilibiliApiClient
 import com.bilimusic.data.api.netease.NeteaseApiClient
 import com.bilimusic.data.api.netease.NeteaseSong
 import com.bilimusic.data.api.netease.NeteaseSongParser
-import com.bilimusic.ui.theme.bounceGentle
 import com.bilimusic.data.database.AppDatabase
 import com.bilimusic.data.model.DownloadTask
 import com.bilimusic.data.model.DownloadStatus
@@ -35,6 +26,8 @@ import com.bilimusic.data.model.Playlist
 import com.bilimusic.player.MusicPlayer
 import com.bilimusic.ui.components.BiliAsyncImage
 import com.bilimusic.ui.screens.playlist.TargetPlaylistDialog
+import com.bilimusic.ui.components.neri.*
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,7 +41,6 @@ private fun formatDuration(seconds: Long): String {
     return String.format("%02d:%02d", m, s)
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun NeteaseArtistDetailScreen(
     artistName: String,
@@ -203,31 +195,35 @@ fun NeteaseArtistDetailScreen(
         Column(Modifier.fillMaxSize()) {
             // 搜索栏或多选栏
             if (showSearch) {
-                TopAppBar(
-                    title = {
-                        TextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("搜索歌曲…") },
-                            singleLine = true,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    },
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
-                    actions = {
-                        IconButton(onClick = { showSearch = false; searchQuery = "" }) {
-                            Icon(Icons.Filled.Close, "关闭搜索")
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NeriGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
+                        onClick = onBack,
+                        glass = false
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    CleanSearchField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = "搜索歌曲…",
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    NeriGlassIconButton(
+                        icon = Icons.Filled.Close,
+                        contentDescription = "关闭搜索",
+                        onClick = { showSearch = false; searchQuery = "" },
+                        glass = false
+                    )
+                }
             } else if (isSelecting) {
-                Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)) {
+                Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp).statusBarsPadding(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -280,17 +276,26 @@ fun NeteaseArtistDetailScreen(
 
             // 主顶栏（非搜索/非多选时）
             if (!showSearch && !isSelecting) {
-                TopAppBar(
-                    title = { Text(artistName) },
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
-                    actions = {
-                        IconButton(onClick = { showSearch = true }) { Icon(Icons.Filled.Search, "搜索") }
-                        IconButton(onClick = { isSelecting = true; selectedIds = emptySet() }) {
-                            Icon(Icons.Filled.Checklist, "多选")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NeriGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
+                        onClick = onBack,
+                        glass = false,
+                        modifier = Modifier.padding(start = LocalNeriDesign.current.pageHorizontalPadding)
+                    )
+                    NeriLargeTopBar(
+                        title = artistName,
+                        subtitle = if (searchQuery.isNotBlank()) "找到 ${filteredSongs.size} 首" else "${songs.size} 首歌曲",
+                        modifier = Modifier.weight(1f),
+                        actions = {
+                            IconButton(onClick = { showSearch = true }) { Icon(Icons.Filled.Search, "搜索") }
+                            IconButton(onClick = { isSelecting = true; selectedIds = emptySet() }) {
+                                Icon(Icons.Filled.Checklist, "多选")
+                            }
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-                )
+                    )
+                }
             }
 
             if (isLoading) {
@@ -300,106 +305,104 @@ fun NeteaseArtistDetailScreen(
                     Text("该歌手暂无歌曲", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
+                ) {
                     item {
-                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (artistCover != null) {
-                                BiliAsyncImage(model = artistCover, contentDescription = "头像",
-                                    modifier = Modifier.size(80.dp).clip(androidx.compose.foundation.shape.CircleShape),
-                                    contentScale = ContentScale.Crop)
-                            }
-                            Spacer(Modifier.width(16.dp))
-                            Column {
-                                Text(artistName, style = MaterialTheme.typography.headlineSmall)
-                                Text(if (searchQuery.isNotBlank()) "找到 ${filteredSongs.size} 首" else "${songs.size} 首歌曲",
-                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        NeriGroupCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding, vertical = 8.dp)
+                        ) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BiliAsyncImage(
+                                    model = artistCover,
+                                    contentDescription = "头像",
+                                    modifier = Modifier
+                                        .size(80.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape),
+                                    contentScale = ContentScale.Crop
+                                )
+                                Spacer(Modifier.width(16.dp))
+                                Column {
+                                    Text(artistName, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(
+                                        if (searchQuery.isNotBlank()) "找到 ${filteredSongs.size} 首" else "${songs.size} 首歌曲",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
-                        HorizontalDivider()
+
                         if (!isSelecting) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                                Button(onClick = { playSelectedOrAll() }, modifier = Modifier.weight(1f).padding(end = 4.dp)) {
-                                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("播放全部")
+                            NeriCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding, vertical = 4.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                onClick = { playSelectedOrAll() }
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("播放全部", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
                     }
 
                     itemsIndexed(filteredSongs, key = { _, s -> s.id }) { index, song ->
-                        val alpha by animateFloatAsState(
-                            targetValue = 1f,
-                            animationSpec = bounceGentle(),
-                            label = "fade"
-                        )
                         var showMenu by remember { mutableStateOf(false) }
-                        Box(modifier = Modifier.graphicsLayer(alpha = alpha)) {
-                            Card(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).then(
-                                    if (isSelecting) Modifier.clickable {
-                                        selectedIds = if (song.id in selectedIds) selectedIds - song.id
-                                        else selectedIds + song.id
-                                    }
-                                    else Modifier.combinedClickable(
-                                        onClick = { playSong(song) },
-                                        onLongClick = { isSelecting = true; selectedIds = setOf(song.id) }
+                        NeriSongRow(
+                            title = song.name,
+                            subtitle = song.artistName,
+                            onClick = { playSong(song) },
+                            index = index,
+                            coverUrl = song.coverUrl,
+                            onLongClick = { isSelecting = true; selectedIds = setOf(song.id) },
+                            highlightColor = if (song.id in selectedIds) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else null,
+                            trailing = {
+                                if (isSelecting) {
+                                    Checkbox(
+                                        checked = song.id in selectedIds,
+                                        onCheckedChange = {
+                                            selectedIds = if (song.id in selectedIds) selectedIds - song.id
+                                            else selectedIds + song.id
+                                        }
                                     )
-                                ),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (song.id in selectedIds) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                                    else Color.Transparent
-                                ),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                            ) {
-                                Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (isSelecting) {
-                                        Checkbox(
-                                            checked = song.id in selectedIds,
-                                            onCheckedChange = {
-                                                selectedIds = if (song.id in selectedIds) selectedIds - song.id
-                                                else selectedIds + song.id
-                                            }
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                    }
-                                    if (song.coverUrl != null) {
-                                        BiliAsyncImage(model = song.coverUrl, contentDescription = "封面",
-                                            modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.small), contentScale = ContentScale.Crop)
-                                    } else Box(Modifier.size(56.dp).clip(MaterialTheme.shapes.small).background(Color.Transparent), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Filled.MusicNote, null, Modifier.size(28.dp))
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(song.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        Spacer(Modifier.height(4.dp))
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(song.artistName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(formatDuration(song.duration / 1000), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                    if (!isSelecting) {
-                                        IconButton(onClick = { playSong(song) }) { Icon(Icons.Filled.PlayArrow, "播放", tint = MaterialTheme.colorScheme.primary) }
-                                        IconButton(onClick = { downloadSong(song) }) { Icon(Icons.Filled.Download, "下载", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                                        Box {
-                                            IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, "更多", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                                            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                                                DropdownMenuItem(text = { Text("分享") }, onClick = {
-                                                    showMenu = false
-                                                    try {
-                                                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                                            type = "text/plain"
-                                                            putExtra(android.content.Intent.EXTRA_TEXT, songShareText(song))
-                                                        }.let { android.content.Intent.createChooser(it, "分享") })
-                                                    } catch (_: Exception) {}
-                                                }, leadingIcon = { Icon(Icons.Filled.Share, null) })
-                                            }
-                                        }
+                                } else {
+                                    IconButton(onClick = { downloadSong(song) }, modifier = Modifier.size(40.dp)) {
+                                        Icon(Icons.Filled.Download, "下载", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                                     }
                                 }
+                            },
+                            onMoreClick = { showMenu = true },
+                            footer = {
+                                Text(formatDuration(song.duration / 1000), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        )
+
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(text = { Text("分享") }, onClick = {
+                                showMenu = false
+                                try {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(android.content.Intent.EXTRA_TEXT, songShareText(song))
+                                    }.let { android.content.Intent.createChooser(it, "分享") })
+                                } catch (_: Exception) {}
+                            }, leadingIcon = { Icon(Icons.Filled.Share, null) })
                         }
                     }
                 }
