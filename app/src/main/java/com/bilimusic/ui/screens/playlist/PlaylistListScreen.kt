@@ -16,7 +16,12 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.ViewList
-import androidx.compose.material3.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +38,13 @@ import com.bilimusic.data.model.Music
 import com.bilimusic.data.model.Playlist
 import com.bilimusic.ui.components.BiliAsyncImage
 import com.bilimusic.ui.components.LocalIsBackgroundActive
+import com.bilimusic.ui.components.neri.NeriGlassIconButton
+import com.bilimusic.ui.components.neri.NeriLargeTopBar
+import com.bilimusic.ui.components.neri.NeriGroupCard
+import com.bilimusic.ui.components.neri.NeriCard
+import com.bilimusic.ui.components.neri.CleanSegmentedTabs
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
+import com.bilimusic.ui.theme.neri.cleanTintedAccent
 
 @Composable
 internal fun PlaylistListScreen(
@@ -51,6 +63,7 @@ internal fun PlaylistListScreen(
     onDeletePlaylist: (Playlist) -> Unit,
     coverSharedModifier: @Composable (Playlist) -> Modifier
 ) {
+    val tokens = LocalNeriDesign.current
     val tabs = listOf("全部", "网易云", "哔哩哔哩")
     val filteredPlaylists = remember(playlists, selectedTab) {
         when (selectedTab) {
@@ -63,60 +76,54 @@ internal fun PlaylistListScreen(
             (selectedTab == 0 && (recentSongs.isNotEmpty() || downloadedCount > 0))
 
     Column(Modifier.fillMaxSize()) {
-        // 头部
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("我的歌单", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-            Row {
-                IconButton(onClick = { onToggleGridView() }) {
-                    Icon(
-                        if (isGridView) Icons.Filled.ViewList else Icons.Filled.GridView,
-                        contentDescription = if (isGridView) "列表视图" else "网格视图",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                FilledTonalIconButton(onClick = onCreatePlaylist) { Icon(Icons.Filled.Add, contentDescription = "创建歌单") }
+        // 顶部大标题栏
+        NeriLargeTopBar(
+            title = "歌单",
+            actions = {
+                NeriGlassIconButton(
+                    icon = if (isGridView) Icons.Filled.ViewList else Icons.Filled.GridView,
+                    contentDescription = if (isGridView) "列表视图" else "网格视图",
+                    onClick = { onToggleGridView() },
+                    glass = false,
+                    containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.width(4.dp))
+                NeriGlassIconButton(
+                    icon = Icons.Filled.Add,
+                    contentDescription = "创建歌单",
+                    onClick = onCreatePlaylist,
+                    glass = false,
+                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
-        }
+        )
 
-        // Tabs
-        TabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        ) {
-            tabs.forEachIndexed { index, title ->
-                Tab(selected = selectedTab == index, onClick = { onTabSelected(index) }, text = { Text(title) })
-            }
-        }
+        // 分段筛选
+        CleanSegmentedTabs(
+            options = tabs,
+            selectedIndex = selectedTab,
+            onSelect = onTabSelected,
+            modifier = Modifier
+                .padding(horizontal = tokens.pageHorizontalPadding)
+                .padding(top = 4.dp, bottom = 8.dp)
+        )
 
         if (!hasData) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Filled.QueueMusic, null, Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        if (selectedTab == 0) "还没有歌单" else "暂无此类型歌单",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
-                    Text(
-                        if (selectedTab == 0) "点击右上角按钮创建" else "请先登录对应平台导入",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    )
-                }
-            }
+            PlaylistListEmptyState(
+                headline = if (selectedTab == 0) "还没有歌单" else "暂无此类型歌单",
+                subtitle = if (selectedTab == 0) "点击右上角按钮创建" else "请先登录对应平台导入"
+            )
         } else if (isGridView) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(12.dp),
+                contentPadding = PaddingValues(
+                    start = tokens.pageHorizontalPadding,
+                    end = tokens.pageHorizontalPadding,
+                    top = 4.dp,
+                    bottom = 28.dp
+                ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
@@ -140,8 +147,13 @@ internal fun PlaylistListScreen(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(
+                    start = tokens.pageHorizontalPadding,
+                    end = tokens.pageHorizontalPadding,
+                    top = 4.dp,
+                    bottom = 28.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 if (selectedTab == 0 && recentSongs.isNotEmpty()) {
@@ -164,6 +176,42 @@ internal fun PlaylistListScreen(
     }
 }
 
+@Composable
+private fun PlaylistListEmptyState(headline: String, subtitle: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Filled.QueueMusic, null, Modifier.size(56.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                headline,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            )
+        }
+    }
+}
+
+/** 歌单封面占位：primary 12% 淡染底 + primary 音符图标 */
+@Composable
+private fun PlaceholderCover(modifier: Modifier, iconSize: androidx.compose.ui.unit.Dp) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier.background(colors.primary.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(Icons.Filled.QueueMusic, null, Modifier.size(iconSize), tint = colors.primary)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlaylistCard(
@@ -174,28 +222,51 @@ private fun PlaylistCard(
     backgroundAlpha: Float = 0f
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    Card(
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalNeriDesign.current
+    val isBgActive = LocalIsBackgroundActive.current
+    val containerColor = if (isBgActive) Color.Transparent else colors.surfaceContainerLow.copy(alpha = 1f - backgroundAlpha)
+
+    NeriCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = backgroundAlpha))
+        shape = tokens.cardShape,
+        color = containerColor,
+        onClick = onClick
     ) {
         Column(Modifier.combinedClickable(onClick = onClick, onLongClick = { showMenu = true })) {
-            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.large)) {
-                if (playlist.coverUrl != null) {
-                    // clip 在 sharedElement 之前，转场动画期间圆角也保持
-                    BiliAsyncImage(model = playlist.coverUrl, null, Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).then(coverSharedModifier), ContentScale.Crop)
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(tokens.coverLargeShape)
+            ) {
+                if (!playlist.coverUrl.isNullOrBlank()) {
+                    BiliAsyncImage(
+                        model = playlist.coverUrl, null,
+                        Modifier.fillMaxSize().clip(tokens.coverLargeShape).then(coverSharedModifier),
+                        ContentScale.Crop
+                    )
                 } else {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.QueueMusic, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
+                    PlaceholderCover(Modifier.fillMaxSize(), 36.dp)
                 }
             }
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-                Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                Text("${playlist.songCount} 首", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Text(
+                    playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall, color = colors.onSurface
+                )
+                Text(
+                    "${playlist.songCount} 首",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
+                )
             }
         }
-        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(text = { Text("删除歌单") }, onClick = { showMenu = false; onDelete() })
+        DropdownMenu(
+            expanded = showMenu,
+            onDismissRequest = { showMenu = false },
+            shape = tokens.menuShape
+        ) {
+            DropdownMenuItem(
+                text = { Text("删除歌单") },
+                onClick = { showMenu = false; onDelete() }
+            )
         }
     }
 }
@@ -209,113 +280,146 @@ private fun PlaylistListItem(
     coverSharedModifier: Modifier
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    // 已设置背景图时容器透明，让背景图透出
-    val isBgActive = LocalIsBackgroundActive.current
-    Surface(
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
-        shape = MaterialTheme.shapes.large,
-        color = if (isBgActive) Color.Transparent else MaterialTheme.colorScheme.surface
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalNeriDesign.current
+
+    NeriGroupCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = false
     ) {
-        ListItem(
-            headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface) },
-            supportingContent = { Text("${playlist.songCount} 首", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-            leadingContent = {
-                Box(Modifier.size(56.dp).clip(MaterialTheme.shapes.small)) {
-                    if (playlist.coverUrl != null) {
-                        // clip 在 sharedElement 之前，转场动画期间圆角也保持
-                        BiliAsyncImage(model = playlist.coverUrl, null, Modifier.fillMaxSize().clip(MaterialTheme.shapes.small).then(coverSharedModifier), ContentScale.Crop)
-                    } else {
-                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.QueueMusic, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
-                    }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = { showMenu = true })
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(56.dp).clip(tokens.coverLargeShape)) {
+                if (!playlist.coverUrl.isNullOrBlank()) {
+                    BiliAsyncImage(
+                        model = playlist.coverUrl, null,
+                        Modifier.fillMaxSize().clip(tokens.coverLargeShape).then(coverSharedModifier),
+                        ContentScale.Crop
+                    )
+                } else {
+                    PlaceholderCover(Modifier.fillMaxSize(), 24.dp)
                 }
-            },
-            trailingContent = {
-                Box {
-                    IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, "更多") }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        DropdownMenuItem(text = { Text("删除歌单") }, onClick = { showMenu = false; onDelete() })
-                    }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall, color = colors.onSurface
+                )
+                Text(
+                    "${playlist.songCount} 首",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
+                )
+            }
+            Box {
+                IconButton(onClick = { showMenu = true }) {
+                    Icon(Icons.Filled.MoreVert, "更多", tint = colors.onSurfaceVariant)
                 }
-            },
-            modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = { showMenu = true }),
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-        )
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    shape = tokens.menuShape
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("删除歌单") },
+                        onClick = { showMenu = false; onDelete() }
+                    )
+                }
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecentPlayCard(onClick: () -> Unit, count: Int) {
-    // 已设置背景图时容器透明，让背景图透出
-    val isBgActive = LocalIsBackgroundActive.current
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = if (isBgActive) Color.Transparent else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+    val colors = MaterialTheme.colorScheme
+    NeriCard(
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.cleanTintedAccent(0.14f),
+        onClick = onClick
     ) {
-        Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(Icons.Filled.History, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        Column(
+            Modifier.fillMaxSize().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(Icons.Filled.History, null, Modifier.size(30.dp), tint = colors.primary)
             Spacer(Modifier.height(8.dp))
-            Text("最近播放", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text("$count 首", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+            Text("最近播放", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+            Text("${count} 首", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
 }
 
 @Composable
 private fun RecentPlayListItem(onClick: () -> Unit, count: Int) {
-    // 已设置背景图时容器透明，让背景图透出
-    val isBgActive = LocalIsBackgroundActive.current
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        color = if (isBgActive) Color.Transparent else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.History, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+    val colors = MaterialTheme.colorScheme
+    NeriGroupCard(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.clickable(onClick = onClick).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(LocalNeriDesign.current.coverLargeShape)
+                    .background(colors.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.History, null, Modifier.size(22.dp), tint = colors.primary)
+            }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("最近播放", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text("$count 首", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                Text("最近播放", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                Text("${count} 首", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DownloadedPlayCard(onClick: () -> Unit, count: Int) {
-    // 已设置背景图时容器透明，让背景图透出
-    val isBgActive = LocalIsBackgroundActive.current
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = if (isBgActive) Color.Transparent else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f))
+    val colors = MaterialTheme.colorScheme
+    NeriCard(
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.onSurface.copy(alpha = 0.06f),
+        onClick = onClick
     ) {
-        Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(Icons.Filled.DownloadDone, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
+        Column(
+            Modifier.fillMaxSize().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(Icons.Filled.DownloadDone, null, Modifier.size(30.dp), tint = colors.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            Text("已下载", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-            Text("$count 首", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f))
+            Text("已下载", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+            Text("${count} 首", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
 }
 
 @Composable
 private fun DownloadedPlayListItem(onClick: () -> Unit, count: Int) {
-    // 已设置背景图时容器透明，让背景图透出
-    val isBgActive = LocalIsBackgroundActive.current
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        color = if (isBgActive) Color.Transparent else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.DownloadDone, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
+    val colors = MaterialTheme.colorScheme
+    NeriGroupCard(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.clickable(onClick = onClick).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(LocalNeriDesign.current.coverLargeShape)
+                    .background(colors.onSurface.copy(alpha = 0.08f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.DownloadDone, null, Modifier.size(22.dp), tint = colors.onSurfaceVariant)
+            }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("已下载", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                Text("$count 首", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f))
+                Text("已下载", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                Text("${count} 首", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
     }

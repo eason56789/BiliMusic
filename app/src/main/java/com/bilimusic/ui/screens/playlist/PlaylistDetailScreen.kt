@@ -1,7 +1,6 @@
 package com.bilimusic.ui.screens.playlist
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,7 +8,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,14 +24,22 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material3.*
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,9 +59,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.bilimusic.data.model.Music
 import com.bilimusic.ui.components.BiliAsyncImage
+import com.bilimusic.ui.components.neri.NeriSongRow
 import com.bilimusic.ui.theme.bounceSpring
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -241,121 +248,128 @@ private fun SongRow(
     onRemove: () -> Unit,
     onLongPress: () -> Unit
 ) {
-    ListItem(
-        headlineContent = {
-            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
-        },
-        supportingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    val colors = MaterialTheme.colorScheme
+    if (isSelecting) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable { onToggleSelect() }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(checked = isChecked, onCheckedChange = { onToggleSelect() })
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    song.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall, color = colors.onSurface
+                )
                 Text(
                     song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
                 )
+            }
+            Icon(
+                Icons.Filled.DragHandle, contentDescription = "拖动排序",
+                tint = colors.onSurfaceVariant.copy(alpha = if (reorderEnabled) 1f else 0.4f)
+            )
+        }
+        return
+    }
+
+    var showMoreMenu by remember { mutableStateOf(false) }
+    Box {
+    NeriSongRow(
+        title = song.title,
+        subtitle = song.artist,
+        onClick = onPlay,
+        modifier = modifier,
+        coverUrl = song.coverUrl,
+        onLongClick = onLongPress,
+        trailing = {
+            IconButton(onClick = onPlay) {
+                Icon(Icons.Filled.PlayArrow, "播放", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+            }
+            IconButton(onClick = onDownload) {
+                Icon(Icons.Filled.Download, "下载", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+            }
+        },
+        onMoreClick = { showMoreMenu = true },
+        footer = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (song.source == "NETEASE") {
                     Spacer(Modifier.width(4.dp))
-                    Text("网易云", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text("网易云", style = MaterialTheme.typography.labelSmall, color = colors.primary)
                 }
-                // 已下载小勾
                 if (isDownloaded) {
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         Icons.Filled.CheckCircle, contentDescription = "已下载",
-                        modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary
+                        modifier = Modifier.size(14.dp), tint = colors.primary
                     )
                 }
             }
-        },
-        leadingContent = {
-            if (isSelecting) {
-                Checkbox(checked = isChecked, onCheckedChange = { onToggleSelect() })
-            } else if (song.coverUrl != null) {
-                BiliAsyncImage(model = song.coverUrl, null, Modifier.size(40.dp).clip(MaterialTheme.shapes.small), ContentScale.Crop)
-            } else {
-                Icon(Icons.Filled.MusicNote, null)
-            }
-        },
-        trailingContent = {
-            Crossfade(targetState = isSelecting, animationSpec = bounceSpring(), label = "song_trailing") { selecting ->
-                if (selecting) {
-                    Icon(
-                        Icons.Filled.DragHandle, contentDescription = "拖动排序",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (reorderEnabled) 1f else 0.4f)
-                    )
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onPlay) { Icon(Icons.Filled.PlayArrow, "播放", Modifier.size(18.dp)) }
-                        IconButton(onClick = onDownload) { Icon(Icons.Filled.Download, "下载", Modifier.size(18.dp)) }
-                        MoreMenu(song, onAddToPlaylist, onRemove)
-                    }
-                }
-            }
-        },
-        modifier = modifier.then(
-            if (isSelecting) {
-                Modifier.clickable { onToggleSelect() }
-            } else {
-                Modifier.combinedClickable(onClick = onPlay, onLongClick = onLongPress)
-            }
-        ),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+        }
     )
+        MoreMenu(song, onAddToPlaylist, onRemove, expanded = showMoreMenu, onDismiss = { showMoreMenu = false })
+    }
 }
 
 // ===== 更多菜单（处理 null bvid）=====
 @Composable
-private fun MoreMenu(song: Music, onAddToPlaylist: () -> Unit, onRemove: () -> Unit) {
+private fun MoreMenu(song: Music, onAddToPlaylist: () -> Unit, onRemove: () -> Unit, expanded: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    var showMenu by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, "更多", Modifier.size(18.dp)) }
-        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+    val tokens = LocalNeriDesign.current
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = tokens.menuShape
+    ) {
+        DropdownMenuItem(
+            text = { Text("添加到歌单") },
+            onClick = { onDismiss(); onAddToPlaylist() },
+            leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null) }
+        )
+        if (song.bvid != null) {
             DropdownMenuItem(
-                text = { Text("添加到歌单") },
-                onClick = { showMenu = false; onAddToPlaylist() },
-                leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null) }
-            )
-            if (song.bvid != null) {
-                DropdownMenuItem(
-                    text = { Text("在哔哩哔哩App中打开") },
-                    onClick = {
-                        showMenu = false
-                        try {
-                            context.startActivity(
-                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("bilibili://video/${song.bvid}"))
-                                    .setPackage("tv.danmaku.bili")
-                            )
-                        } catch (_: Exception) {
-                            context.startActivity(
-                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.bilibili.com/video/${song.bvid}"))
-                            )
-                        }
-                    },
-                    leadingIcon = { Icon(Icons.Filled.OpenInBrowser, null) }
-                )
-            }
-            DropdownMenuItem(
-                text = { Text("分享") },
+                text = { Text("在哔哩哔哩App中打开") },
                 onClick = {
-                    showMenu = false
-                    val text = if (song.source == "NETEASE")
-                        "【${song.title}】- ${song.artist}\nhttps://music.163.com/song?id=${song.neteaseId ?: ""}"
-                    else
-                        "【${song.title}】- ${song.artist}\nhttps://www.bilibili.com/video/${song.bvid}"
-                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(android.content.Intent.EXTRA_TEXT, text)
+                    onDismiss()
+                    try {
+                        context.startActivity(
+                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("bilibili://video/${song.bvid}"))
+                                .setPackage("tv.danmaku.bili")
+                        )
+                    } catch (_: Exception) {
+                        context.startActivity(
+                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.bilibili.com/video/${song.bvid}"))
+                        )
                     }
-                    context.startActivity(android.content.Intent.createChooser(intent, "分享"))
                 },
-                leadingIcon = { Icon(Icons.Filled.Share, null) }
-            )
-            DropdownMenuItem(
-                text = { Text("移除") },
-                onClick = { showMenu = false; onRemove() },
-                leadingIcon = { Icon(Icons.Filled.Delete, null) }
+                leadingIcon = { Icon(Icons.Filled.OpenInBrowser, null) }
             )
         }
+        DropdownMenuItem(
+            text = { Text("分享") },
+            onClick = {
+                onDismiss()
+                val text = if (song.source == "NETEASE")
+                    "【${song.title}】- ${song.artist}\nhttps://music.163.com/song?id=${song.neteaseId ?: ""}"
+                else
+                    "【${song.title}】- ${song.artist}\nhttps://www.bilibili.com/video/${song.bvid}"
+                val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, text)
+                }
+                context.startActivity(android.content.Intent.createChooser(intent, "分享"))
+            },
+            leadingIcon = { Icon(Icons.Filled.Share, null) }
+        )
+        DropdownMenuItem(
+            text = { Text("移除") },
+            onClick = { onDismiss(); onRemove() },
+            leadingIcon = { Icon(Icons.Filled.Delete, null) }
+        )
     }
 }
 
@@ -370,21 +384,34 @@ private fun SelectionTopBar(
     onRemove: () -> Unit,
     onExit: () -> Unit
 ) {
-    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), color = colors.surfaceContainerHigh) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onSelectAll, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("全选") }
-                IconButton(onClick = onDownload, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Download, "下载", Modifier.size(20.dp)) }
-                IconButton(onClick = onCopy, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.ContentCopy, "复制到", Modifier.size(20.dp)) }
-                IconButton(onClick = onMove, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.ContentPasteGo, "剪切到", Modifier.size(20.dp)) }
-                IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Delete, "移除", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) }
-                IconButton(onClick = onExit, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Close, "退出多选", Modifier.size(20.dp)) }
+                TextButton(onClick = onSelectAll, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("全选", color = colors.primary)
+                }
+                IconButton(onClick = onDownload, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.Download, "下载", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                }
+                IconButton(onClick = onCopy, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.ContentCopy, "复制到", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                }
+                IconButton(onClick = onMove, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.ContentPasteGo, "剪切到", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                }
+                IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.Delete, "移除", Modifier.size(20.dp), tint = colors.error)
+                }
+                IconButton(onClick = onExit, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.Close, "退出多选", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                }
             }
-            Text("已选 $selectedCount 项", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(end = 8.dp))
+            Text("已选 $selectedCount 项", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
         }
     }
 }
@@ -406,6 +433,7 @@ private fun DetailHeroHeader(
     onSync: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val tokens = LocalNeriDesign.current
     // 背景层向上越绘到屏幕顶部：内容区被外层 Scaffold 的状态栏内边距整体下推，
     // 英雄头上移的 25dp 盖不住状态栏区域，顶部会露出一条空隙。
     // 越绘量取头部实际距窗口顶部的距离（实测几何，不依赖具体 inset 来源），
@@ -426,7 +454,7 @@ private fun DetailHeroHeader(
             BiliAsyncImage(model = coverUrl, null, Modifier.fillMaxWidth().requiredHeight(250.dp + heroTopDp).offset(y = -heroTopDp).blur(30.dp).alpha(0.7f), ContentScale.Crop)
             Box(Modifier.fillMaxWidth().requiredHeight(250.dp + heroTopDp).offset(y = -heroTopDp).background(Color.Black.copy(alpha = 0.4f)))
         } else {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)))
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh))
         }
         // 顶部操作栏
         Row(
@@ -449,18 +477,18 @@ private fun DetailHeroHeader(
         }
         // 底部信息
         Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.Bottom) {
-            Card(
-                // 先 clip 再共享转场，圆角在动画期间也保持（sharedElement 绘制在圆角裁剪内）
+            Box(
                 modifier = Modifier
                     .size(100.dp)
-                    .clip(MaterialTheme.shapes.large)
+                    .clip(tokens.coverLargeShape)
                     .then(coverSharedModifier),
-                shape = MaterialTheme.shapes.large,
-                elevation = CardDefaults.cardElevation(6.dp)
             ) {
-                if (coverUrl != null) BiliAsyncImage(coverUrl, "封面", Modifier.fillMaxSize(), ContentScale.Crop)
-                else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.QueueMusic, null, Modifier.size(40.dp))
+                if (coverUrl != null) {
+                    BiliAsyncImage(coverUrl, "封面", Modifier.fillMaxSize(), ContentScale.Crop)
+                } else {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.QueueMusic, null, Modifier.size(40.dp), tint = Color.White)
+                    }
                 }
             }
             Spacer(Modifier.width(12.dp))
