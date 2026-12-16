@@ -48,8 +48,8 @@ fun ChorusProgressBar(
     onSeekChangeFinished: () -> Unit = {},
     chorus: SongChorus? = null,
     activeColor: Color = MaterialTheme.colorScheme.primary,
-    inactiveColor: Color = MaterialTheme.colorScheme.surfaceVariant,
-    highlightColor: Color = activeColor.copy(alpha = 0.35f),
+    inactiveColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+    highlightColor: Color = activeColor.copy(alpha = 0.30f),
     modifier: Modifier = Modifier
 ) {
     val progress = if (duration > 0L) {
@@ -72,7 +72,7 @@ fun ChorusProgressBar(
                 .align(Alignment.Center)
                 .height(12.dp)
         ) {
-            val barHeight = 3.dp.toPx()
+            val barHeight = 3.5.dp.toPx()
             val y = size.height / 2
             val radius = CornerRadius(barHeight / 2)
 

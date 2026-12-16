@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
@@ -31,8 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +50,8 @@ import com.bilimusic.ui.components.BiliAsyncImage
 import com.bilimusic.ui.components.FoliaStyleSheet
 import com.bilimusic.ui.components.FoliaWebView
 import com.bilimusic.ui.components.foliaStyleById
+import com.bilimusic.ui.components.neri.NeriGlassIconButton
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 import com.bilimusic.data.model.PlayMode
 import com.bilimusic.data.model.ProgressBarStyle
 import com.bilimusic.data.model.SongChorus
@@ -325,10 +331,25 @@ private fun PlayerContent(
         musicPlayer?.currentPosition ?: MutableStateFlow(0L)
     }
 
-    // Background fills entire screen including behind system bars
-    val bgModifier = Modifier.fillMaxSize()
-        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f))
-    Box(modifier = bgModifier) {
+    // Clean 设计令牌（封面/弹层圆角等）
+    val tokens = LocalNeriDesign.current
+
+    // Background fills entire screen including behind system bars：
+    // Clean 中性暗色底 + background→surfaceContainerLow 垂直渐变，
+    // 其上叠放大模糊封面（氛围色），最后压一层柔和暗色 scrim 保证可读性。
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.background,
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    )
+                )
+        )
         // Background: blurred cover on the entire screen
         if (!uiState.playerBgPureColor && song.coverUrl != null) {
             coil.compose.AsyncImage(
@@ -349,7 +370,7 @@ private fun PlayerContent(
 
         // Dark scrim
         Box(modifier = Modifier.fillMaxSize()
-            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f * songFade.value)))
+            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.30f * songFade.value)))
 
         // ==================== MAIN CONTENT ====================
         Column(
@@ -400,17 +421,16 @@ private fun PlayerContent(
                                     // coverSharedModifierLyrics：本分支固定持有的外层共享边界（小窗↔全屏）。
                                     // clip 排在共享修饰符之前：转场覆盖层绘制的是已裁圆角的内容，
                                     // 否则收起/展开瞬间圆角会闪变为直角
-                                    Card(
+                                    Box(
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .clip(MaterialTheme.shapes.medium)
+                                            .shadow(8.dp, tokens.coverSmallShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                                            .clip(tokens.coverSmallShape)
                                             .then(coverSharedModifierLyrics)
                                             .sharedElement(
                                                 sharedContentState = coverState,
                                                 animatedVisibilityScope = this@AnimatedContent
-                                            ),
-                                        shape = MaterialTheme.shapes.medium,
-                                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                                            )
                                     ) {
                                         AnimatedContent(
                                             targetState = song.coverUrl ?: "",
@@ -440,7 +460,7 @@ private fun PlayerContent(
                                         )
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
-                                                text = song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                                text = song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                                             )
                                             if (song.source == "NETEASE") { Spacer(Modifier.width(4.dp)); Text("网易云", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }; if (song.isLocal || song.source == "LOCAL") { Spacer(Modifier.width(4.dp)); Text("本地", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) } else if (song.source != "NETEASE") { Spacer(Modifier.width(4.dp)); Text("哔哩哔哩", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
@@ -452,26 +472,33 @@ private fun PlayerContent(
                                         }
                                     }
                                     // folia 可视化入口:切到 WebView 舞台;旁边按钮打开样式选择弹层
-                                    IconButton(onClick = { showFoliaVisual = !showFoliaVisual }) {
-                                        Icon(
-                                            if (showFoliaVisual) Icons.Filled.Palette else Icons.Outlined.Palette,
-                                            contentDescription = "可视化",
-                                            tint = if (showFoliaVisual) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    NeriGlassIconButton(
+                                        icon = if (showFoliaVisual) Icons.Filled.Palette else Icons.Outlined.Palette,
+                                        contentDescription = "可视化",
+                                        onClick = { showFoliaVisual = !showFoliaVisual },
+                                        tint = if (showFoliaVisual) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        size = 40.dp,
+                                        iconSize = 20.dp
+                                    )
+                                    if (showFoliaVisual) {
+                                        NeriGlassIconButton(
+                                            icon = Icons.Outlined.Style,
+                                            contentDescription = "可视化样式",
+                                            onClick = { showFoliaSheet = true },
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            size = 40.dp,
+                                            iconSize = 20.dp
                                         )
                                     }
-                                    if (showFoliaVisual) {
-                                        IconButton(onClick = { showFoliaSheet = true }) {
-                                            Icon(
-                                                Icons.Outlined.Style,
-                                                contentDescription = "可视化样式",
-                                                tint = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-                                    }
                                     // 收起在右上角
-                                    IconButton(onClick = onMinimize) {
-                                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "收起", tint = MaterialTheme.colorScheme.onSurface)
-                                    }
+                                    NeriGlassIconButton(
+                                        icon = Icons.Filled.KeyboardArrowDown,
+                                        contentDescription = "收起",
+                                        onClick = onMinimize,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        size = 40.dp,
+                                        iconSize = 22.dp
+                                    )
                                 }
 
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -532,9 +559,14 @@ private fun PlayerContent(
                                     Text("正在播放", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                                     Spacer(Modifier.weight(1f))
                                     // 收起在右上角
-                                    IconButton(onClick = onMinimize) {
-                                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "收起", tint = MaterialTheme.colorScheme.onSurface)
-                                    }
+                                    NeriGlassIconButton(
+                                        icon = Icons.Filled.KeyboardArrowDown,
+                                        contentDescription = "收起",
+                                        onClick = onMinimize,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        size = 40.dp,
+                                        iconSize = 22.dp
+                                    )
                                 }
 
                                 // Centered content (cover, title, artist)
@@ -544,12 +576,13 @@ private fun PlayerContent(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Card(
-                                                modifier = Modifier.size(260.dp)
-                                                    .clip(MaterialTheme.shapes.extraLarge)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(260.dp)
+                                                    .shadow(28.dp, tokens.coverLargeShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                                                    .clip(tokens.coverLargeShape)
                                                     .then(coverSharedModifierNormal)
-                                                    .sharedElement(sharedContentState = coverState, animatedVisibilityScope = this@AnimatedContent),
-                                                shape = MaterialTheme.shapes.extraLarge, elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                                                    .sharedElement(sharedContentState = coverState, animatedVisibilityScope = this@AnimatedContent)
                                             ) {
                                                 AnimatedContent(
                                                     targetState = song.coverUrl ?: "",
@@ -572,13 +605,13 @@ private fun PlayerContent(
 
                                         Spacer(modifier = Modifier.height(16.dp))
                                         Text(
-                                            text = song.title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface,
+                                            text = song.title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                                         )
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                                         ) {
-                                            Text(text = song.artist, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(text = song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             if (song.source == "NETEASE") { Spacer(Modifier.width(4.dp)); Text("网易云", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }; if (song.isLocal || song.source == "LOCAL") { Spacer(Modifier.width(4.dp)); Text("本地", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) } else if (song.source != "NETEASE") { Spacer(Modifier.width(4.dp)); Text("哔哩哔哩", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
                                             val cachedIds2 = com.bilimusic.ui.components.LocalCachedSongIds.current
                                             if (!song.isLocal && song.source != "LOCAL" && song.id in cachedIds2) {
@@ -617,7 +650,7 @@ private fun PlayerContent(
                 duration = uiState.duration,
                 progressBarStyle = uiState.progressBarStyle,
                 activeColor = MaterialTheme.colorScheme.primary,
-                inactiveColor = MaterialTheme.colorScheme.surfaceVariant,
+                inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
                 isDragging = isDragging,
                 onDraggingChange = { isDragging = it },
                 onSeek = onSeek,
@@ -627,32 +660,27 @@ private fun PlayerContent(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Row 1: Playback controls (prev/play/next) — centered
-            // Expressive 化：两侧按钮带 spring 点按缩放；播放主按钮用 MaterialShapes.Cookie9Sided
-            // 个性形状容器，按下时缩放 + 容器色调双重反馈，播放/暂停图标用弹性过渡切换。
+            // Clean 风：skip/next 无底座透明 48dp 点击区，图标 30dp；主按钮 72dp 圆形 primary 实心。
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val prevInteraction = remember { MutableInteractionSource() }
-                IconButton(
-                    onClick = onPrevious,
-                    interactionSource = prevInteraction,
-                    modifier = Modifier.pressScale(prevInteraction)
+                Box(
+                    modifier = Modifier
+                        .pressScale(prevInteraction)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(interactionSource = prevInteraction, indication = null) { onPrevious() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.SkipPrevious, "上一首", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(40.dp))
+                    Icon(Icons.Filled.SkipPrevious, "上一首", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(30.dp))
                 }
                 Spacer(Modifier.width(24.dp))
 
-                // 播放主按钮：MaterialShapes.Cookie9Sided.toShape() 个性容器
+                // 播放主按钮：72dp 圆形 primary 实心容器，按下缩放 0.9
                 val playInteraction = remember { MutableInteractionSource() }
-                val playPressed by playInteraction.collectIsPressedAsState()
-                val playButtonShape = MaterialShapes.Cookie9Sided.toShape()
-                val playButtonColor by animateColorAsState(
-                    targetValue = if (playPressed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary,
-                    animationSpec = expressiveDefaultEffects(),
-                    label = "play_button_color"
-                )
                 // 图标切换动效规格（组合期解析，transitionSpec 内不能调用 @Composable getter）
                 val playIconScaleInSpec = expressiveFastSpatial<Float>()
                 val playIconFadeInSpec = expressiveDefaultEffects<Float>()
@@ -662,8 +690,8 @@ private fun PlayerContent(
                     modifier = Modifier
                         .pressScale(playInteraction, pressedScale = 0.9f)
                         .size(72.dp)
-                        .clip(playButtonShape)
-                        .background(playButtonColor)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
                         .clickable(interactionSource = playInteraction, indication = null) { onPlayPause() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -680,19 +708,22 @@ private fun PlayerContent(
                         Icon(
                             if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             if (playing) "暂停" else "播放",
-                            tint = if (playPressed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
+                            tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(34.dp)
                         )
                     }
                 }
                 Spacer(Modifier.width(24.dp))
                 val nextInteraction = remember { MutableInteractionSource() }
-                IconButton(
-                    onClick = onNext,
-                    interactionSource = nextInteraction,
-                    modifier = Modifier.pressScale(nextInteraction)
+                Box(
+                    modifier = Modifier
+                        .pressScale(nextInteraction)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(interactionSource = nextInteraction, indication = null) { onNext() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.SkipNext, "下一首", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(40.dp))
+                    Icon(Icons.Filled.SkipNext, "下一首", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(30.dp))
                 }
             }
 
@@ -705,38 +736,24 @@ private fun PlayerContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // 循环模式
-                val playModeInteraction = remember { MutableInteractionSource() }
-                IconButton(
-                    onClick = onCyclePlayMode,
-                    interactionSource = playModeInteraction,
-                    modifier = Modifier.pressScale(playModeInteraction)
-                ) {
-                    Icon(
-                        when (uiState.playMode) { PlayMode.LOOP -> Icons.Outlined.Loop; PlayMode.SHUFFLE -> Icons.Outlined.Shuffle; PlayMode.SINGLE -> Icons.Outlined.RepeatOne },
-                        "播放模式",
-                        tint = if (uiState.playMode != PlayMode.LOOP) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+                CleanUtilityIconButton(
+                    icon = when (uiState.playMode) { PlayMode.LOOP -> Icons.Outlined.Loop; PlayMode.SHUFFLE -> Icons.Outlined.Shuffle; PlayMode.SINGLE -> Icons.Outlined.RepeatOne },
+                    contentDescription = "播放模式",
+                    tint = if (uiState.playMode != PlayMode.LOOP) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = onCyclePlayMode
+                )
                 // 歌词
-                val lyricsInteraction = remember { MutableInteractionSource() }
-                IconButton(
-                    onClick = { onToggleLyrics() },
-                    interactionSource = lyricsInteraction,
-                    modifier = Modifier.pressScale(lyricsInteraction)
-                ) {
-                    Icon(
-                        // Article 为方向性图标，改用 AutoMirrored 版本消除弃用警告
-                        if (uiState.showLyrics) Icons.AutoMirrored.Filled.Article else Icons.AutoMirrored.Outlined.Article,
-                        contentDescription = "歌词",
-                        tint = when {
-                            uiState.showLyrics -> MaterialTheme.colorScheme.primary
-                            uiState.lyrics.isNotEmpty() -> MaterialTheme.colorScheme.onSurface
-                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                        },
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+                CleanUtilityIconButton(
+                    // Article 为方向性图标，改用 AutoMirrored 版本消除弃用警告
+                    icon = if (uiState.showLyrics) Icons.AutoMirrored.Filled.Article else Icons.AutoMirrored.Outlined.Article,
+                    contentDescription = "歌词",
+                    tint = when {
+                        uiState.showLyrics -> MaterialTheme.colorScheme.primary
+                        uiState.lyrics.isNotEmpty() -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                    },
+                    onClick = { onToggleLyrics() }
+                )
                 // 歌词语言切换（仅当歌曲确实存在可切换的多语言/翻译时显示）
                 if (uiState.lyrics.isNotEmpty() && uiState.lyricsCanCycle) {
                     val modeLabel = when (uiState.lyricsMode) { 0 -> "中"; 1 -> "EN"; else -> "中EN" }
@@ -747,35 +764,30 @@ private fun PlayerContent(
                 }
                 // 下载（本地歌曲不显示）
                 if (!song.isLocal && song.source != "LOCAL") {
-                    val downloadInteraction = remember { MutableInteractionSource() }
-                    IconButton(
-                        onClick = onDownload,
-                        interactionSource = downloadInteraction,
-                        modifier = Modifier.pressScale(downloadInteraction)
-                    ) {
-                        Icon(Icons.Filled.Download, "下载", tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
-                    }
+                    CleanUtilityIconButton(
+                        icon = Icons.Filled.Download,
+                        contentDescription = "下载",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = onDownload
+                    )
                 }
                 // 更多
                 var showMoreMenu by remember { mutableStateOf(false) }
-                val moreInteraction = remember { MutableInteractionSource() }
                 Box {
-                    IconButton(
-                        onClick = { showMoreMenu = true },
-                        interactionSource = moreInteraction,
-                        modifier = Modifier.pressScale(moreInteraction)
-                    ) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
-                    }
+                    CleanUtilityIconButton(
+                        icon = Icons.Filled.MoreVert,
+                        contentDescription = "更多",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        onClick = { showMoreMenu = true }
+                    )
                     if (showMoreMenu) {
                         ModalBottomSheet(
                             onDismissRequest = { showMoreMenu = false },
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            // Expressive：弹层圆角升级为主题 extraLarge
-                            shape = MaterialTheme.shapes.extraLarge
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = tokens.sheetShape
                         ) {
                             Column(Modifier.fillMaxWidth().padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-                                Text("更多操作", style = MaterialTheme.typography.titleMedium,
+                                Text("更多操作", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
                                 HorizontalDivider()
                                 ListItem(headlineContent = { Text("评论") }, supportingContent = if (uiState.showMenuSubtitle) {{ Text("查看视频/歌曲评论") }} else null, leadingContent = { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null) }, modifier = Modifier.clickable { showMoreMenu = false; showCommentsSheet = true })
@@ -913,13 +925,14 @@ private fun PlayerContent(
             if (showPageSheet) {
                 ModalBottomSheet(
                     onDismissRequest = { showPageSheet = false },
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    shape = MaterialTheme.shapes.extraLarge
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = tokens.sheetShape
                 ) {
                     Column(Modifier.fillMaxWidth().padding(bottom = 32.dp)) {
                         Text(
                             text = "选择分P（共 ${uiState.videoPages.size} 个）",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
                         )
                         HorizontalDivider()
@@ -975,7 +988,7 @@ private fun PlayerContent(
         ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
+                    color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         // Playlist header
@@ -1096,8 +1109,33 @@ private fun PlaybackProgressSection(
 
     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(formatDuration(currentPosition), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-        Text("-${formatDuration((duration - currentPosition).coerceAtLeast(0))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+        Text(formatDuration(currentPosition), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("-${formatDuration((duration - currentPosition).coerceAtLeast(0))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Clean 工具行图标按钮：无底座透明 48dp 点击区，图标 26dp；
+ * 激活态由调用方传 primary 色，常规态传 onSurface/onSurfaceVariant。
+ */
+@Composable
+private fun CleanUtilityIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .pressScale(interactionSource)
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(26.dp))
     }
 }
 

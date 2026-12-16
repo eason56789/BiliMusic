@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bilimusic.data.api.LyricLine
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToLong
@@ -197,7 +198,7 @@ fun AppleMusicLyricView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = centerPadding / 2, horizontal = 24.dp)
-                        .clip(MaterialTheme.shapes.large)
+                        .clip(LocalNeriDesign.current.cardShape)
                         .clickable { onLyricClick?.invoke(line.timeMs) }
                         .widthIn(max = maxTextWidth),
                     horizontalAlignment = Alignment.CenterHorizontally

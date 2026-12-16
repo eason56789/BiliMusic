@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.StateFlow
+import com.bilimusic.ui.components.neri.NeriChoiceChip
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -416,13 +417,13 @@ fun FoliaStyleSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.extraLarge
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = LocalNeriDesign.current.sheetShape
     ) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             Text(
                 "可视化样式",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
             )
@@ -490,10 +491,10 @@ fun FoliaStyleSheet(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 FOLIA_JIZURA_MOODS.forEach { (value, label) ->
-                                    FilterChip(
+                                    NeriChoiceChip(
+                                        text = label,
                                         selected = value == currentMood,
-                                        onClick = { onMoodChange(value) },
-                                        label = { Text(label, style = MaterialTheme.typography.labelMedium) }
+                                        onClick = { onMoodChange(value) }
                                     )
                                 }
                             }
@@ -509,10 +510,10 @@ fun FoliaStyleSheet(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 FOLIA_JIZURA_STYLES.forEach { (value, label) ->
-                                    FilterChip(
+                                    NeriChoiceChip(
+                                        text = label,
                                         selected = value == currentStyle,
-                                        onClick = { onJizuraStyleChange(value) },
-                                        label = { Text(label, style = MaterialTheme.typography.labelMedium) }
+                                        onClick = { onJizuraStyleChange(value) }
                                     )
                                 }
                             }

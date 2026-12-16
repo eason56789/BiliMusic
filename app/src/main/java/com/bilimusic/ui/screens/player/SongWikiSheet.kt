@@ -47,6 +47,8 @@ import com.bilimusic.data.model.SongWiki
 import com.bilimusic.data.model.WikiArtist
 import com.bilimusic.data.model.WikiCreator
 import com.bilimusic.ui.components.BiliAsyncImage
+import com.bilimusic.ui.components.neri.NeriChoiceChip
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 
 /**
  * 歌曲百科底部弹窗：专辑封面、曲风、BPM、语种、创作团队（作词/作曲/编曲分列）、
@@ -71,8 +73,8 @@ fun SongWikiSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = LocalNeriDesign.current.sheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         LazyColumn(
             modifier = Modifier
@@ -94,7 +96,7 @@ fun SongWikiSheet(
                             contentDescription = "专辑封面",
                             modifier = Modifier
                                 .size(56.dp)
-                                .clip(MaterialTheme.shapes.medium),
+                                .clip(LocalNeriDesign.current.coverSmallShape),
                             contentScale = ContentScale.Crop
                         )
                         Spacer(Modifier.width(12.dp))
@@ -102,7 +104,7 @@ fun SongWikiSheet(
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = song.title,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -245,7 +247,7 @@ private fun BasicInfoCard(wiki: SongWiki) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
+            .clip(LocalNeriDesign.current.groupShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -259,15 +261,12 @@ private fun BasicInfoCard(wiki: SongWiki) {
                     modifier = Modifier.widthIn(min = 56.dp)
                 )
                 wiki.genres.forEach { genre ->
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(genre, style = MaterialTheme.typography.labelMedium)
-                    }
+                    NeriChoiceChip(
+                        text = genre,
+                        selected = false,
+                        onClick = {},
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
                 }
             }
         }
@@ -323,7 +322,7 @@ private fun ArtistCard(artist: WikiArtist) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
+            .clip(LocalNeriDesign.current.groupShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -390,7 +389,7 @@ private fun CreatorsCard(creators: List<WikiCreator>) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
+            .clip(LocalNeriDesign.current.groupShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -422,7 +421,7 @@ private fun SimilarSongRow(song: Music, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalNeriDesign.current.cardShape)
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -434,7 +433,7 @@ private fun SimilarSongRow(song: Music, onClick: () -> Unit) {
                 contentDescription = "封面",
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(MaterialTheme.shapes.medium),
+                    .clip(LocalNeriDesign.current.coverSmallShape),
                 contentScale = ContentScale.Crop
             )
             Spacer(Modifier.width(10.dp))
@@ -472,7 +471,7 @@ private fun RelatedPlaylistCard(playlist: RemotePlaylistSummary, onClick: () -> 
     Column(
         modifier = Modifier
             .width(120.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalNeriDesign.current.cardShape)
             .clickable(onClick = onClick)
             .padding(4.dp)
     ) {
@@ -484,7 +483,7 @@ private fun RelatedPlaylistCard(playlist: RemotePlaylistSummary, onClick: () -> 
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .clip(MaterialTheme.shapes.medium),
+                    .clip(LocalNeriDesign.current.cardShape),
                 contentScale = ContentScale.Crop
             )
         } else {
@@ -492,7 +491,7 @@ private fun RelatedPlaylistCard(playlist: RemotePlaylistSummary, onClick: () -> 
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(LocalNeriDesign.current.cardShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) {

@@ -39,6 +39,7 @@ import com.bilimusic.data.api.netease.parseComments
 import com.bilimusic.data.model.CommentItem
 import com.bilimusic.data.model.Music
 import com.bilimusic.ui.components.BiliAsyncImage
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -339,13 +340,13 @@ fun CommentsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.fillMaxHeight(0.95f),
-        shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = LocalNeriDesign.current.sheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("评论 (${if (totalCount > 0) totalCount else comments.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("评论 (${if (totalCount > 0) totalCount else comments.size})", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (canPost) IconButton(onClick = { replyingTo = null; postText = ""; showPostDialog = true }) { Icon(Icons.Filled.Edit, "写评论", tint = MaterialTheme.colorScheme.primary) }
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "关闭") }
@@ -416,7 +417,7 @@ fun CommentsSheet(
     if (showPostDialog) {
         AlertDialog(
             onDismissRequest = { showPostDialog = false; postText = ""; replyingTo = null },
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = LocalNeriDesign.current.dialogShape,
             title = { Text(if (replyingTo != null) "回复 @${replyingTo!!.userName}" else "发表评论") },
             text = {
                 OutlinedTextField(value = postText, onValueChange = { postText = it }, placeholder = { Text("说点什么吧…") },
@@ -449,7 +450,8 @@ private fun CommentRow(
     canReply: Boolean
 ) {
     val context = LocalContext.current
-    // Expressive：评论卡片（shapes.large），按压 spring 缩放，展开楼中楼时尺寸过渡
+    val tokens = LocalNeriDesign.current
+    // Clean：评论卡片（cardShape 20dp），按压 spring 缩放，展开楼中楼时尺寸过渡
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -460,7 +462,7 @@ private fun CommentRow(
         Modifier.fillMaxWidth()
             .padding(vertical = 4.dp)
             .scale(pressScale)
-            .clip(MaterialTheme.shapes.large)
+            .clip(tokens.cardShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(interactionSource = interactionSource, indication = null) { }
             .animateContentSize(expressiveFastSpatial())
@@ -485,7 +487,7 @@ private fun CommentRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         comment.userName,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

@@ -484,7 +484,10 @@ internal fun LyricsView(
                 } else null
             }
 
-            val textColor = MaterialTheme.colorScheme.onSurface
+            // Clean 配色：当前行 primary 加粗，非当前行 onSurfaceVariant（低透明由 animAlpha 控制）；
+            // 仅颜色 token 对齐，未改动任何缩放/模糊/透明/对齐/行距/位移参数与绘制逻辑。
+            val activeColor = MaterialTheme.colorScheme.primary
+            val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
             val columnWidth = if (lyricMaxWidth > 0f) maxWidth * lyricMaxWidth else maxWidth
 
             Column(
@@ -531,7 +534,7 @@ internal fun LyricsView(
                     ) {
                         CountdownDots(
                             remainingMs = countdownRemainingMs,
-                            dotColor = textColor
+                            dotColor = inactiveColor
                         )
                     }
                 }
@@ -564,7 +567,7 @@ internal fun LyricsView(
                         // 底层：整句灰色（未唱部分）
                         Text(
                             text = text,
-                            style = baseStyle.copy(color = textColor.copy(alpha = 0.35f)),
+                            style = baseStyle.copy(color = inactiveColor.copy(alpha = 0.35f)),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Start,
                             maxLines = Int.MAX_VALUE,
                             softWrap = true,
@@ -574,7 +577,7 @@ internal fun LyricsView(
                         if (isLayoutReady) {
                             Text(
                                 text = text,
-                                style = baseStyle.copy(color = textColor),
+                                style = baseStyle.copy(color = activeColor),
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Start,
                                 maxLines = Int.MAX_VALUE,
                                 softWrap = true,
@@ -598,7 +601,7 @@ internal fun LyricsView(
                             fontWeight = FontWeight.Bold,
                             fontSize = fontSize
                         ),
-                        color = textColor.copy(alpha = (animAlpha * lineAlpha).coerceIn(0f, 1f)),
+                        color = inactiveColor.copy(alpha = (animAlpha * lineAlpha).coerceIn(0f, 1f)),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Start,
                     )
                 }
@@ -611,7 +614,7 @@ internal fun LyricsView(
                         Text(
                             text = tl.text,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = textColor.copy(
+                            color = inactiveColor.copy(
                                 alpha = (animAlpha * 0.7f * (if (isCountdownItem) lyricAlphaInactive else 1f)).coerceIn(0f, 1f)
                             ),
                             textAlign = textAlign,

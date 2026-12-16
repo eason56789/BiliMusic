@@ -5,14 +5,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -31,6 +32,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bilimusic.ui.components.BiliAsyncImage
+import com.bilimusic.ui.components.neri.NeriChoiceChip
+import com.bilimusic.ui.components.neri.NeriSwitch
+import com.bilimusic.ui.theme.neri.LocalNeriDesign
 import com.bilimusic.data.model.BilibiliVideo
 import com.bilimusic.data.api.netease.NeteaseSong
 import kotlinx.coroutines.launch
@@ -217,7 +221,7 @@ private fun SongDetailBottomSheet(uiState: PlayerUiState, onDismiss: () -> Unit)
         android.widget.Toast.makeText(context, "已复制 (๑•̀ㅂ•́)و✧", android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.sheetShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         // 内容可能超过屏幕高度，必须可滚动（此前无法划到下方的"所在歌单"等字段）
         Column(
             Modifier
@@ -226,7 +230,7 @@ private fun SongDetailBottomSheet(uiState: PlayerUiState, onDismiss: () -> Unit)
                 .padding(bottom = 32.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            Text("歌曲详情", style = MaterialTheme.typography.titleMedium)
+            Text("歌曲详情", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
             if (loading) {
                 Box(Modifier.fillMaxWidth().height(100.dp)) { LoadingIndicator(Modifier.align(Alignment.Center)) }
@@ -264,9 +268,9 @@ private fun SongDetailBottomSheet(uiState: PlayerUiState, onDismiss: () -> Unit)
 @Composable
 private fun LyricEditBottomSheet(lyrics: List<com.bilimusic.data.api.LyricLine>, onSave: (List<com.bilimusic.data.api.LyricLine>) -> Unit, onDismiss: () -> Unit) {
     var txt by remember(lyrics) { mutableStateOf(lyrics.joinToString("\n") { "${it.timeMs}:${it.text}" }) }
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.sheetShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(24.dp).padding(bottom = 32.dp)) {
-            Text("歌词编辑", style = MaterialTheme.typography.titleMedium)
+            Text("歌词编辑", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Text("格式: 时间戳:文本 每行一句", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
@@ -292,15 +296,34 @@ private fun QualityBottomSheet(current: String, onSelect: (String) -> Unit, onDi
         "sky" to "沉浸环绕声",
         "jymaster" to "超清母带"
     )
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.sheetShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(24.dp).padding(bottom = 32.dp)) {
-            Text("音质选项", style = MaterialTheme.typography.titleMedium)
+            Text("音质选项", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             opts.forEach { (v, l) ->
-                Row(Modifier.fillMaxWidth().clickable { onSelect(v); onDismiss() }.padding(vertical = 12.dp)) {
-                    RadioButton(selected = current == v, onClick = { onSelect(v); onDismiss() })
+                val selected = current == v
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
+                        .clickable { onSelect(v); onDismiss() }
+                        .padding(vertical = 12.dp, horizontal = 4.dp)
+                ) {
+                    RadioButton(
+                        selected = selected,
+                        onClick = { onSelect(v); onDismiss() },
+                        colors = RadioButtonDefaults.colors(
+                            selectedColor = MaterialTheme.colorScheme.primary,
+                            unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    )
                     Spacer(Modifier.width(12.dp))
-                    Text(l, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        l,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
         }
@@ -311,9 +334,9 @@ private fun QualityBottomSheet(current: String, onSelect: (String) -> Unit, onDi
 private fun TimerBottomSheet(isActive: Boolean, remaining: Long, onSelect: (Long) -> Unit, onClear: () -> Unit, onDismiss: () -> Unit) {
     val opts = listOf(15L*60*1000 to "15分钟", 30L*60*1000 to "30分钟", 45L*60*1000 to "45分钟", 60L*60*1000 to "60分钟", 90L*60*1000 to "90分钟", 120L*60*1000 to "120分钟")
     val context = androidx.compose.ui.platform.LocalContext.current
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.sheetShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(24.dp).padding(bottom = 32.dp)) {
-            Text("定时关闭", style = MaterialTheme.typography.titleMedium)
+            Text("定时关闭", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             if (isActive) { Text("剩余 ${String.format("%02d:%02d", remaining/60000, (remaining%60000)/1000)}", style = MaterialTheme.typography.bodyLarge); Spacer(Modifier.height(8.dp)) }
             if (isActive) { TextButton(onClick = { onClear(); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("关闭定时", Modifier.weight(1f)) }; HorizontalDivider() }
@@ -369,14 +392,14 @@ private fun EqualizerSheet(musicPlayer: com.bilimusic.player.MusicPlayer, onDism
         bandLevels = newLevels
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.sheetShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(24.dp).padding(bottom = 32.dp)) {
-            Text("均衡器", style = MaterialTheme.typography.titleMedium)
+            Text("均衡器", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             // 启用开关
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text("启用均衡器", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Switch(checked = enabled, onCheckedChange = { enabled = it; musicPlayer.setEqualizerEnabled(it) })
+                NeriSwitch(checked = enabled, onCheckedChange = { enabled = it; musicPlayer.setEqualizerEnabled(it) })
             }
             Spacer(Modifier.height(8.dp))
             // Presets row
@@ -384,12 +407,12 @@ private fun EqualizerSheet(musicPlayer: com.bilimusic.player.MusicPlayer, onDism
             Spacer(Modifier.height(8.dp))
             val rows = com.bilimusic.player.model.EqualizerPresets.chunked(5)
             rows.forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { preset ->
-                        FilterChip(
+                        NeriChoiceChip(
+                            text = preset.label,
                             selected = selectedPreset == preset.id,
                             onClick = { applyPreset(preset) },
-                            label = { Text(preset.label, style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -429,9 +452,9 @@ private fun VolumeSliderSheet(
     onDismiss: () -> Unit
 ) {
     var vol by remember { mutableFloatStateOf(appVolume) }
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.sheetShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(24.dp).padding(bottom = 32.dp)) {
-            Text("音量调节", style = MaterialTheme.typography.titleMedium)
+            Text("音量调节", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
             Text("应用内独立音量，不影响系统音量", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(16.dp))
@@ -475,9 +498,9 @@ private fun AudioAdjustSheet(
     // 音调跟随倍速时，pitch = speed（MusicPlayer 内同样处理），保持变调效果
     fun speedToPitch(s: Float): Float = s.coerceIn(0.1f, 5.0f)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.sheetShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(24.dp).padding(bottom = 32.dp)) {
-            Text("倍速 / 音调", style = MaterialTheme.typography.titleMedium)
+            Text("倍速 / 音调", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
 
             // 倍速
@@ -536,7 +559,7 @@ private fun AudioAdjustSheet(
                     Text("音调跟随倍速", style = MaterialTheme.typography.bodyLarge)
                     Text("调整倍速时自动调节音调以保持听感", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = follows, onCheckedChange = { checked ->
+                NeriSwitch(checked = follows, onCheckedChange = { checked ->
                     follows = checked
                     onSetPitchFollowsSpeed(checked)
                     if (checked) {
@@ -557,9 +580,9 @@ internal fun LyricOffsetBottomSheet(
     onDismiss: () -> Unit
 ) {
     var offsetMs by remember { mutableStateOf(currentOffsetMs) }
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.sheetShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(bottom = 32.dp)) {
-            Text("歌词偏移", style = MaterialTheme.typography.titleMedium,
+            Text("歌词偏移", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
             HorizontalDivider()
             // 当前偏移值
@@ -670,10 +693,10 @@ internal fun SourceSwitchSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = MaterialTheme.shapes.extraLarge, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = LocalNeriDesign.current.sheetShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         // Expressive：Tab 切换/搜索结果高度变化时用 expressive spring 尺寸过渡
         Column(Modifier.fillMaxWidth().animateContentSize(expressiveFastSpatial()).padding(bottom = 32.dp)) {
-            Text("更换音源", style = MaterialTheme.typography.titleMedium,
+            Text("更换音源", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
             // 可编辑的搜索关键词
             OutlinedTextField(
@@ -799,12 +822,12 @@ internal fun LyricSearchBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = LocalNeriDesign.current.sheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxHeight(0.75f)
     ) {
         Column(Modifier.fillMaxSize().padding(bottom = 32.dp)) {
-            Text("更换歌词", style = MaterialTheme.typography.titleMedium,
+            Text("更换歌词", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
             OutlinedTextField(
                 value = keyword,
