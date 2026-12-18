@@ -333,11 +333,15 @@ private fun PlayerContent(
 
     // Clean 设计令牌（封面/弹层圆角等）
     val tokens = LocalNeriDesign.current
+    // 歌词舞台模式(歌词页内且舞台开启): 舞台直接铺满全屏作为播放器背景
+    val foliaStageActive = showFoliaVisual && uiState.showLyrics
 
     // Background fills entire screen including behind system bars：
     // Clean 中性暗色底 + background→surfaceContainerLow 垂直渐变，
     // 其上叠放大模糊封面（氛围色），最后压一层柔和暗色 scrim 保证可读性。
+    // 歌词舞台激活时跳过这些原生背景层,由全屏 FoliaWebView 接管整个背景。
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (!foliaStageActive) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -371,6 +375,32 @@ private fun PlayerContent(
         // Dark scrim
         Box(modifier = Modifier.fillMaxSize()
             .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.30f * songFade.value)))
+        }
+
+        // ==================== 歌词舞台全屏背景 ====================
+        // 舞台铺满整个播放器(延伸到状态栏/导航栏下方),顶部信息与底部控件叠加其上。
+        if (foliaStageActive) {
+            FoliaWebView(
+                lyrics = displayedLyrics,
+                translatedLyrics = uiState.translatedLyrics,
+                positionFlow = positionFlow,
+                isPlaying = uiState.isPlaying,
+                durationMs = uiState.duration,
+                title = song.title,
+                artist = song.artist,
+                coverUrl = song.coverUrl,
+                styleId = foliaStyleId,
+                // 与原生歌词视图严格同源:偏移 / 字号 / 行距 / 译文开关都取同一份 uiState
+                lyricOffsetMs = uiState.lyricOffsetMs,
+                fontScale = uiState.lyricScaleCurrent,
+                lineSpacing = uiState.lyricLineSpacing,
+                showTranslation = uiState.showCombinedLyrics,
+                jizuraMood = uiState.jizuraMood,
+                jizuraStyle = uiState.jizuraStyle,
+                onStyleChange = { foliaStyleId = it },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         // ==================== MAIN CONTENT ====================
         Column(
@@ -502,29 +532,8 @@ private fun PlayerContent(
                                 }
 
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    if (showFoliaVisual) {
-                                        // folia 可视化舞台:WebView 承载 folia 引擎,跟随当前播放进度
-                                        FoliaWebView(
-                                            lyrics = displayedLyrics,
-                                            translatedLyrics = uiState.translatedLyrics,
-                                            positionFlow = positionFlow,
-                                            isPlaying = uiState.isPlaying,
-                                            durationMs = uiState.duration,
-                                            title = song.title,
-                                            artist = song.artist,
-                                            coverUrl = song.coverUrl,
-                                            styleId = foliaStyleId,
-                                            // 与原生歌词视图严格同源:偏移 / 字号 / 行距 / 译文开关都取同一份 uiState
-                                            lyricOffsetMs = uiState.lyricOffsetMs,
-                                            fontScale = uiState.lyricScaleCurrent,
-                                            lineSpacing = uiState.lyricLineSpacing,
-                                            showTranslation = uiState.showCombinedLyrics,
-                                            jizuraMood = uiState.jizuraMood,
-                                            jizuraStyle = uiState.jizuraStyle,
-                                            onStyleChange = { foliaStyleId = it },
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else if (displayedLyrics.isNotEmpty()) {
+                                    if (!showFoliaVisual) {
+                                    if (displayedLyrics.isNotEmpty()) {
                                         LyricsView(
                                             lyrics = displayedLyrics, positionFlow = positionFlow,
                                             isPlaying = uiState.isPlaying,
@@ -544,6 +553,7 @@ private fun PlayerContent(
                                     } else {
                                         Text(if (song.bvid != null) "暂无可用歌词\n（登录哔哩哔哩后可获取AI字幕）" else "当前歌曲无字幕",
                                             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), textAlign = TextAlign.Center)
+                                    }
                                     }
                                 }
                             }
