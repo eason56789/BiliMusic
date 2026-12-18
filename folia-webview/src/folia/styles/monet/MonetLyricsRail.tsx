@@ -278,7 +278,7 @@ const MonetLyricsRail: React.FC<MonetLyricsRailProps> = ({
             ref={railRef}
             className="relative select-none overflow-hidden"
             style={{
-                height: `clamp(280px, 52vh, ${railMaxHeightPx}px)`,
+                height: `clamp(280px, calc(var(--folia-vh, 1vh) * 52), ${railMaxHeightPx}px)`,
                 maxWidth: `${railMaxWidthPx}px`,
                 marginLeft: `-${glowBufferPx}px`,
                 marginRight: `-${glowBufferPx}px`,

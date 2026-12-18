@@ -144,7 +144,8 @@ const VisualizerPartita: React.FC<VisualizerPartitaProps> = (props) => {
             sharedProps={props}
         >
             <motion.div
-                className="relative z-10 w-full h-[70vh] flex items-center justify-center p-8 pointer-events-none will-change-transform"
+                className="relative z-10 w-full flex items-center justify-center p-8 pointer-events-none will-change-transform"
+                style={{ height: 'calc(var(--folia-vh, 1vh) * 70)' }}
                 animate={lyricContainerFloat.animate}
                 transition={lyricContainerFloat.transition}
             >

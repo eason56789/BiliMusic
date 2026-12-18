@@ -529,7 +529,10 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
                 <canvas ref={textCanvasRef} className="absolute inset-0 w-full h-full" />
             </div>
 
-            <div className="relative z-10 w-full h-[70vh] flex items-center justify-center p-8 pointer-events-none">
+            <div
+                className="relative z-10 w-full flex items-center justify-center p-8 pointer-events-none"
+                style={{ height: 'calc(var(--folia-vh, 1vh) * 70)' }}
+            >
                 <AnimatePresence mode="wait">
                     {showText && !activeLine && (
                         <motion.div

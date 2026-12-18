@@ -277,39 +277,53 @@ fun FoliaWebView(
     val tuningRef = remember { mutableStateOf(JSONObject()) }
     val positionRef = remember { mutableStateOf(positionFlow.value + lyricOffsetMs) }
 
-    LaunchedEffect(styleId) { styleRef.value = styleId }
+    LaunchedEffect(styleId) {
+        styleRef.value = styleId
+        // 页面就绪后样式切换即时下发；若尚未就绪，onPageFinished 的握手 flush 会用 styleRef 补发
+        webView?.evaluateJavascript(
+            "window.Folia && window.Folia.setStyle(${JSONObject.quote(styleId)})", null
+        )
+    }
 
     LaunchedEffect(title, artist, coverUrl) {
-        metaRef.value = JSONObject().apply {
+        val payload = JSONObject().apply {
             put("title", title)
             put("artist", artist)
             put("coverUrl", coverUrl)
         }
+        metaRef.value = payload
+        webView?.evaluateJavascript("window.Folia && window.Folia.setMeta($payload)", null)
     }
 
     LaunchedEffect(jizuraMood, jizuraStyle) {
-        jizuraRef.value = JSONObject().apply {
+        val payload = JSONObject().apply {
             put("mood", jizuraMood)
             put("style", jizuraStyle)
         }
+        jizuraRef.value = payload
+        webView?.evaluateJavascript("window.Folia && window.Folia.setJizura($payload)", null)
     }
 
     LaunchedEffect(fontScale, lineSpacing, showTranslation) {
-        tuningRef.value = JSONObject().apply {
+        val payload = JSONObject().apply {
             put("fontScale", fontScale.toDouble())
             put("lineSpacing", lineSpacing.toDouble())
             put("showTranslation", showTranslation)
         }
+        tuningRef.value = payload
+        webView?.evaluateJavascript("window.Folia && window.Folia.setTuning($payload)", null)
     }
 
     // 歌词行整包:歌词 / 译文 / 时长变化时重建(不随播放态变化白跑一遍分词)
     LaunchedEffect(lyrics, translatedLyrics, durationMs) {
-        lyricsRef.value = JSONObject().apply {
+        val payload = JSONObject().apply {
             put("lines", lyricsToJson(lyrics, translatedLyrics))
             put("positionMs", positionFlow.value + lyricOffsetMs)
             put("playing", isPlaying)
             put("durationMs", durationMs)
         }
+        lyricsRef.value = payload
+        webView?.evaluateJavascript("window.Folia && window.Folia.setLyrics($payload)", null)
     }
 
     // 播放态单独推:避免重发歌词行
@@ -361,11 +375,27 @@ fun FoliaWebView(
     // 页面加载完成:把缓存的最新状态一次性 flush 进引擎
     fun flush(view: WebView) {
         view.evaluateJavascript("window.Folia && window.Folia.setStyle(${JSONObject.quote(styleRef.value)})", null)
-        view.evaluateJavascript("window.Folia && window.Folia.setMeta($metaRef.value)", null)
-        view.evaluateJavascript("window.Folia && window.Folia.setJizura($jizuraRef.value)", null)
-        view.evaluateJavascript("window.Folia && window.Folia.setTuning($tuningRef.value)", null)
-        view.evaluateJavascript("window.Folia && window.Folia.setLyrics($lyricsRef.value)", null)
+        view.evaluateJavascript("window.Folia && window.Folia.setMeta(${metaRef.value})", null)
+        view.evaluateJavascript("window.Folia && window.Folia.setJizura(${jizuraRef.value})", null)
+        view.evaluateJavascript("window.Folia && window.Folia.setTuning(${tuningRef.value})", null)
+        view.evaluateJavascript("window.Folia && window.Folia.setLyrics(${lyricsRef.value})", null)
         view.evaluateJavascript("window.Folia && window.Folia.setPosition(${positionRef.value})", null)
+    }
+
+    // window.Folia 由 React useEffect 注册，时机可能晚于 onPageFinished（页面 load 事件先到），
+    // 因此轮询等待桥对象可用后再 flush，避免首次下发全部落空导致舞台空白。
+    fun flushWhenReady(view: WebView, attempt: Int) {
+        if (webView !== view) return
+        view.evaluateJavascript("typeof window.Folia === 'object' && window.Folia !== null") { result ->
+            if (webView !== view) return@evaluateJavascript
+            if (result == "true") {
+                flush(view)
+            } else if (attempt < 100) {
+                view.postDelayed({ if (webView === view) flushWhenReady(view, attempt + 1) }, 100)
+            } else {
+                android.util.Log.w("FoliaWebView", "window.Folia not ready after $attempt attempts")
+            }
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -382,7 +412,7 @@ fun FoliaWebView(
                     setBackgroundColor(Color.TRANSPARENT)
                     webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView?, url: String?) {
-                            view?.let { flush(it) }
+                            view?.let { flushWhenReady(it, 0) }
                         }
                     }
                     loadUrl("file:///android_asset/folia/index.html")
