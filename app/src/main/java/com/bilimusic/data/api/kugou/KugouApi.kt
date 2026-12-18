@@ -49,6 +49,7 @@ object KugouApi {
     private const val SONG_SEARCH = "https://songsearch.kugou.com/song_search_v2"
     private const val SPECIAL_SEARCH = "http://mobilecdnbj.kugou.com/api/v3/search/special"
     private const val SINGER_SEARCH = "http://mobilecdnbj.kugou.com/api/v3/search/singer"
+    private const val SINGER_SONG = "http://mobilecdnbj.kugou.com/api/v3/singer/song"
     private const val SPECIAL_INFO = "http://mobilecdnbj.kugou.com/api/v3/special/info"
     private const val SPECIAL_SONG = "http://mobilecdnbj.kugou.com/api/v3/special/song"
     private const val SONG_INFO = "https://m.kugou.com/app/i/getSongInfo.php"
@@ -281,8 +282,9 @@ object KugouApi {
                 val url = "$SINGER_SEARCH?keyword=${urlEncode(keyword)}&page=$p&pagesize=$ps&showtype=1&version=9108"
                 val resp = HttpClients.get(url, referer = "https://www.kugou.com/", ua = HttpClients.UA_DESKTOP)
                 val root = JSONObject(resp.textAndClose())
+                // 实测匿名接口返回裸数组 `data:[...]`；兼容 data.info 包裹形态
                 val raw: JSONArray = root.optJSONObject("data")?.optJSONArray("info")
-                    ?: root.optJSONObject("data")?.let { JSONArray() }
+                    ?: root.optJSONArray("data")
                     ?: JSONArray()
 
                 val out = mutableListOf<KugouArtistBrief>()
@@ -305,6 +307,66 @@ object KugouApi {
                 emptyList()
             }
         }
+
+    /**
+     * 歌手热门歌曲（桌面 kugou.ts:240-259 getKugouArtistSongs，sort=1 按热度）。
+     * 响应 data.info[] 为文件级条目：`filename` 形如「歌手 - 歌名」，`duration` 单位为秒，转毫秒。
+     */
+    suspend fun getArtistSongs(singerId: String, page: Int = 1, pageSize: Int = 50): List<Music> =
+        withContext(Dispatchers.IO) {
+            try {
+                val ps = pageSize.coerceIn(1, 100)
+                val p = page.coerceAtLeast(1)
+                val url = "$SINGER_SONG?singerid=${urlEncode(singerId)}&page=$p&pagesize=$ps&sort=1&version=9108"
+                val resp = HttpClients.get(url, referer = "https://www.kugou.com/", ua = HttpClients.UA_DESKTOP)
+                val list = JSONObject(resp.textAndClose())
+                    .optJSONObject("data")?.optJSONArray("info") ?: JSONArray()
+                val out = mutableListOf<Music>()
+                for (i in 0 until list.length()) {
+                    val it = list.optJSONObject(i) ?: continue
+                    songFromArtistItem(it)?.let { out.add(it) }
+                }
+                out
+            } catch (e: Exception) {
+                Log.w(TAG, "getArtistSongs failed: $singerId", e)
+                emptyList()
+            }
+        }
+
+    /** 歌手歌曲条目 → Music（桌面 kugou.ts:106-136 songFromKugouFileItem 同款字段映射） */
+    private fun songFromArtistItem(it: JSONObject): Music? {
+        val hash = it.optString("hash")
+            .ifBlank { it.optString("320hash") }
+            .ifBlank { it.optString("sqhash") }
+            .uppercase()
+        val filename = decodeEntities(it.optString("filename").trim())
+        if (hash.isBlank() || filename.isBlank()) return null
+        val parts = filename.split(" - ")
+        val artist = if (parts.size > 1) {
+            parts.dropLast(1).joinToString(" - ").trim().ifBlank { "未知" }
+        } else "未知"
+        val title = if (parts.size > 1) parts.last().trim() else filename
+        if (title.isBlank()) return null
+        val cover = normalizeCover(it.optJSONObject("trans_param")?.optString("union_cover"))
+            ?: normalizeCover(it.optString("album_image"))
+            ?: normalizeCover(it.optString("img"))
+        val priv = it.optInt("privilege", 0)
+        val pay = it.optInt("pay_type", 0)
+        val durationSec = it.optDouble("duration", 0.0)
+        return Music(
+            id = "kg_$hash",
+            title = title,
+            artist = artist,
+            album = decodeEntities(it.optString("album_name")).ifBlank { null },
+            coverUrl = cover,
+            duration = Math.round(durationSec * 1000L).coerceAtLeast(0L),
+            source = MusicSource.KUGOU.name,
+            kugouHash = hash,
+            kugouMixId = it.optString("album_audio_id").ifBlank { null },
+            kugouAlbumId = it.optString("album_id").ifBlank { null },
+            vipOnly = pay > 0 && priv > 0
+        )
+    }
 
     // ============================== 歌单详情 ==============================
 

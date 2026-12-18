@@ -67,8 +67,13 @@ object NeteaseApiClient {
     }
 
     fun getPersistedCookieHeader(): String? {
-        if (persistedCookies.isEmpty()) return null
-        return persistedCookies.entries.joinToString("; ") { (k, v) -> "$k=$v" }
+        // 匿名态也带上桌面端的默认 cookie 指纹（os=pc / appver=8.10.35），与桌面端
+        // setNeteaseCookies（netease.ts:27-28）保持一致，降低接口风控概率。
+        val merged = LinkedHashMap<String, String>()
+        persistedCookies.forEach { (k, v) -> merged[k] = v }
+        if (merged["os"].isNullOrBlank()) merged["os"] = "pc"
+        if (merged["appver"].isNullOrBlank()) merged["appver"] = "8.10.35"
+        return merged.entries.joinToString("; ") { (k, v) -> "$k=$v" }
     }
 
     private fun seedCookieJarFromPersisted(host: String) {
@@ -225,22 +230,74 @@ object NeteaseApiClient {
     }
 
     // == Search ==
+    //
+    // 注意：桌面端实测 `cloudsearch/get/web` 会返回 50000005 反爬拦截（桌面 netease.ts:517），
+    // 因此与桌面端一致改走经典 WEAPI `/search/get`（type=1 歌曲 / 1000 歌单 / 100 歌手）。
+    // 旧接口不返回歌曲封面，`searchSongs` 会再调 `/v3/song/detail` 按 id 批量补齐 `album.picUrl`。
+
     fun searchSongs(keyword: String, limit: Int = 30, offset: Int = 0): String {
-        return callWeApi("/cloudsearch/get/web", mapOf(
-            "s" to keyword, "type" to "1", "limit" to limit.toString(), "offset" to offset.toString(), "total" to "true"
+        val raw = callWeApi("/search/get", mapOf(
+            "s" to keyword, "type" to "1", "limit" to limit.toString(), "offset" to offset.toString()
         ))
+        return backfillSearchCovers(raw)
     }
 
     fun searchPlaylists(keyword: String, limit: Int = 30, offset: Int = 0): String {
-        return callWeApi("/cloudsearch/get/web", mapOf(
-            "s" to keyword, "type" to "1000", "limit" to limit.toString(), "offset" to offset.toString(), "total" to "true"
+        return callWeApi("/search/get", mapOf(
+            "s" to keyword, "type" to "1000", "limit" to limit.toString(), "offset" to offset.toString()
         ))
     }
 
     fun searchArtists(keyword: String, limit: Int = 30, offset: Int = 0): String {
-        return callWeApi("/cloudsearch/get/web", mapOf(
-            "s" to keyword, "type" to "100", "limit" to limit.toString(), "offset" to offset.toString(), "total" to "true"
+        return callWeApi("/search/get", mapOf(
+            "s" to keyword, "type" to "100", "limit" to limit.toString(), "offset" to offset.toString()
         ))
+    }
+
+    /**
+     * 旧版 `/search/get` 的歌曲段不返回封面（album 里只有 picId，没有 picUrl），
+     * 这里按 id 调 `/v3/song/detail` 一次性批量补齐并回写 `album.picUrl`（桌面 netease.ts:526-538 同款）。
+     * 补齐失败不影响搜索结果，原样返回。
+     */
+    private fun backfillSearchCovers(raw: String): String {
+        return try {
+            val root = JSONObject(raw)
+            val songs = root.optJSONObject("result")?.optJSONArray("songs") ?: return raw
+            val missing = mutableListOf<Long>()
+            for (i in 0 until songs.length()) {
+                val s = songs.optJSONObject(i) ?: continue
+                val album = s.optJSONObject("album") ?: s.optJSONObject("al")
+                val pic = album?.optString("picUrl").orEmpty().ifBlank { album?.optString("pic").orEmpty() }
+                if (pic.isBlank()) {
+                    val id = s.optLong("id")
+                    if (id > 0L) missing.add(id)
+                }
+            }
+            if (missing.isEmpty()) return raw
+
+            val detailRaw = getSongDetail(missing)
+            val detailSongs = JSONObject(detailRaw).optJSONArray("songs") ?: return raw
+            val coverMap = HashMap<Long, String>()
+            for (i in 0 until detailSongs.length()) {
+                val d = detailSongs.optJSONObject(i) ?: continue
+                val id = d.optLong("id")
+                val al = d.optJSONObject("al") ?: d.optJSONObject("album")
+                val url = al?.optString("picUrl").orEmpty()
+                if (id > 0L && url.isNotBlank()) coverMap[id] = url
+            }
+            if (coverMap.isEmpty()) return raw
+
+            for (i in 0 until songs.length()) {
+                val s = songs.optJSONObject(i) ?: continue
+                val url = coverMap[s.optLong("id")] ?: continue
+                val album = s.optJSONObject("album") ?: JSONObject().also { s.put("album", it) }
+                if (album.optString("picUrl").isBlank()) album.put("picUrl", url)
+            }
+            root.toString()
+        } catch (e: Exception) {
+            Log.w(TAG, "backfillSearchCovers failed: ${e.message}")
+            raw
+        }
     }
 
     // == Song URL ==
@@ -322,9 +379,11 @@ object NeteaseApiClient {
     }
 
     fun searchArtistSongs(artistName: String, limit: Int = 50, offset: Int = 0): String {
-        return callWeApi("/cloudsearch/get/web", mapOf(
-            "s" to artistName, "type" to "1", "limit" to limit.toString(), "offset" to offset.toString(), "total" to "true"
+        // 同 searchSongs：cloudsearch/get/web 会触发 50000005 反爬，改走经典 search/get + 封面补齐
+        val raw = callWeApi("/search/get", mapOf(
+            "s" to artistName, "type" to "1", "limit" to limit.toString(), "offset" to offset.toString()
         ))
+        return backfillSearchCovers(raw)
     }
 
     // == Comments ==

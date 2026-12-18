@@ -9,6 +9,8 @@ import com.bilimusic.data.model.ProgressBarStyle
 import com.bilimusic.data.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.math.BigInteger
+import java.security.SecureRandom
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "bilimusic_settings")
 
@@ -42,6 +44,8 @@ class AppPreferences(private val context: Context) {
         private val KEY_BACKGROUND_IMAGE_PATH = stringPreferencesKey("background_image_path")
         private val KEY_BACKGROUND_OPACITY = floatPreferencesKey("background_opacity")
         private val KEY_BACKGROUND_BLUR = floatPreferencesKey("background_blur")
+        private val KEY_QISHUI_DEVICE_ID = stringPreferencesKey("qishui_device_id")
+        private val QISHUI_DEVICE_ID_REGEX = Regex("^\\d{19}$")
     }
 
     // ===== Theme =====
@@ -758,5 +762,39 @@ class AppPreferences(private val context: Context) {
             prefs.remove(KEY_KUGOU_USER_ID)
             prefs.remove(KEY_KUGOU_VIP_TOKEN)
         }
+    }
+
+    // ===== 汽水音乐（匿名设备指纹；协议要求 19 位纯数字 deviceId） =====
+
+    val qishuiDeviceId: Flow<String> = context.dataStore.data.map { it[KEY_QISHUI_DEVICE_ID] ?: "" }
+
+    /**
+     * 读取 / 生成汽水匿名设备指纹。
+     *
+     * 协议要求 deviceId 为 19 位纯数字；已存值合法则直接复用，否则按
+     * `(randomBytes(8).readBigUInt64BE() % 9000000000000000000 + 1000000000000000000)`
+     * 等价规则生成并落盘。生成与写入在同一个 DataStore.edit 事务内原子完成。
+     */
+    suspend fun getOrCreateQishuiDeviceId(): String {
+        var result = ""
+        context.dataStore.edit { prefs ->
+            val saved = prefs[KEY_QISHUI_DEVICE_ID]
+            result = if (saved != null && QISHUI_DEVICE_ID_REGEX.matches(saved)) {
+                saved
+            } else {
+                generateQishuiDeviceId()
+            }
+            if (result != saved) prefs[KEY_QISHUI_DEVICE_ID] = result
+        }
+        return result
+    }
+
+    private fun generateQishuiDeviceId(): String {
+        val bytes = ByteArray(8)
+        SecureRandom().nextBytes(bytes)
+        val unsigned = BigInteger(1, bytes)
+        val value = unsigned.mod(BigInteger("9000000000000000000"))
+            .add(BigInteger("1000000000000000000"))
+        return value.toString()
     }
 }

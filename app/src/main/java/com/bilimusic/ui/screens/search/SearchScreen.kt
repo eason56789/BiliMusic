@@ -34,6 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bilimusic.data.model.Music
+import com.bilimusic.data.model.MusicSource
+import com.bilimusic.data.model.RemotePlaylistSummary
 import com.bilimusic.ui.components.LocalIsBackgroundActive
 import com.bilimusic.ui.components.LocalDownloadedSongIds
 import com.bilimusic.ui.components.BiliAsyncImage
@@ -58,8 +60,16 @@ fun SearchScreen(
     val playlistUiState by playlistViewModel.uiState.collectAsState()
     var showPlaylistDialog by remember { mutableStateOf(false) }
     var pendingVideo by remember { mutableStateOf<BilibiliVideo?>(null) }
+    var pendingRemoteSong by remember { mutableStateOf<Music?>(null) }
+    var pendingNeteaseSong by remember { mutableStateOf<com.bilimusic.data.api.netease.NeteaseSong?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     var showArtistDetail by remember { mutableStateOf<com.bilimusic.data.api.netease.NeteaseSong?>(null) }
+
+    fun clearPendingAdd() {
+        pendingVideo = null
+        pendingRemoteSong = null
+        pendingNeteaseSong = null
+    }
 
     fun doSearch(q: String) {
         viewModel.onSearch(q)
@@ -79,10 +89,10 @@ fun SearchScreen(
     if (showPlaylistDialog) {
         val isBatch = uiState.isSelecting
         NeriAlertDialog(
-            onDismissRequest = { showPlaylistDialog = false; pendingVideo = null },
+            onDismissRequest = { showPlaylistDialog = false; clearPendingAdd() },
             title = "添加到歌单",
             confirmButton = {
-                TextButton(onClick = { showPlaylistDialog = false; pendingVideo = null }) { Text("取消") }
+                TextButton(onClick = { showPlaylistDialog = false; clearPendingAdd() }) { Text("取消") }
             }
         ) {
             if (playlistUiState.playlists.isEmpty()) {
@@ -94,10 +104,14 @@ fun SearchScreen(
                             headlineContent = { Text(playlist.name) },
                             supportingContent = { Text("${playlist.songCount ?: ""}首") },
                             modifier = Modifier.clickable {
-                                if (isBatch) viewModel.batchAddToPlaylist(playlist.id)
-                                else if (pendingVideo != null) viewModel.addToPlaylist(pendingVideo!!, playlist.id)
+                                when {
+                                    isBatch -> viewModel.batchAddToPlaylist(playlist.id)
+                                    pendingNeteaseSong != null -> viewModel.addNeteaseSongToPlaylist(pendingNeteaseSong!!, playlist.id)
+                                    pendingRemoteSong != null -> viewModel.addRemoteSongToPlaylist(pendingRemoteSong!!, playlist.id)
+                                    pendingVideo != null -> viewModel.addToPlaylist(pendingVideo!!, playlist.id)
+                                }
                                 showPlaylistDialog = false
-                                pendingVideo = null
+                                clearPendingAdd()
                             },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                         )
@@ -123,7 +137,7 @@ fun SearchScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        val showOverlay = showArtistDetail != null || uiState.neteasePreviewPlaylistId != null
+        val showOverlay = showArtistDetail != null || uiState.previewPlaylistId != null || uiState.artistDetail != null
         Column(modifier = Modifier.fillMaxSize().alpha(if (showOverlay) 0f else 1f)) {
             // Batch action bar
             if (uiState.isSelecting) {
@@ -177,26 +191,34 @@ fun SearchScreen(
 
                 Spacer(Modifier.height(12.dp))
 
-                // Source toggle segmented tabs
-                CleanSegmentedTabs(
-                    options = listOf("哔哩哔哩", "网易云"),
-                    selectedIndex = uiState.searchSource,
-                    onSelect = { idx ->
-                        viewModel.setSearchSource(idx)
-                        if (uiState.isShowingResults) doSearch(uiState.query)
-                    },
+                // 来源 tab：5 个音源用 NeriChoiceChip 横向滚动（分段控件放 5 项会过挤）
+                LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding)
-                )
+                        .padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(SearchViewModel.SOURCE_LABELS) { idx, label ->
+                        NeriChoiceChip(
+                            text = label,
+                            selected = uiState.searchSource == idx,
+                            onClick = { viewModel.setSearchSource(idx) }
+                        )
+                    }
+                }
 
-                // Netease search type tabs
-                if (uiState.searchSource == 1) {
-                    Spacer(Modifier.height(8.dp))
+                // 检索类型 tabs：网易云/QQ/酷狗 = 歌曲/歌单/歌手；汽水 = 歌曲/歌单
+                if (uiState.searchSource != SearchViewModel.SOURCE_BILIBILI) {
+                    Spacer(Modifier.height(10.dp))
+                    val typeLabels = if (uiState.searchSource == SearchViewModel.SOURCE_QISHUI) {
+                        listOf("歌曲", "歌单")
+                    } else {
+                        listOf("歌曲", "歌单", "歌手")
+                    }
                     CleanSegmentedTabs(
-                        options = listOf("歌曲", "歌单", "歌手"),
-                        selectedIndex = uiState.neteaseSearchType,
-                        onSelect = { viewModel.setNeteaseSearchType(it) },
+                        options = typeLabels,
+                        selectedIndex = uiState.searchType.coerceIn(0, typeLabels.lastIndex),
+                        onSelect = { viewModel.setSearchType(it) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = LocalNeriDesign.current.pageHorizontalPadding)
@@ -269,7 +291,7 @@ fun SearchScreen(
                         },
                         label = "search_source_transition"
                     ) { source ->
-                        if (source == 0) {
+                        if (source == SearchViewModel.SOURCE_BILIBILI) {
                             SearchResults(
                                 results = uiState.searchResults,
                                 isSearching = uiState.isSearching,
@@ -289,14 +311,18 @@ fun SearchScreen(
                                     }
                                     context.startActivity(android.content.Intent.createChooser(intent, "分享到"))
                                 },
-                                onAddToPlaylist = { video -> pendingVideo = video; showPlaylistDialog = true },
+                                onAddToPlaylist = { video ->
+                                    clearPendingAdd()
+                                    pendingVideo = video
+                                    showPlaylistDialog = true
+                                },
                                 onLongPress = { viewModel.enterSelectionMode(it.bvid) },
                                 onLoadMore = { viewModel.loadMore() },
                                 onClearError = { viewModel.clearError() }
                             )
-                        } else {
+                        } else if (source == SearchViewModel.SOURCE_NETEASE) {
                             AnimatedContent(
-                                targetState = uiState.neteaseSearchType,
+                                targetState = uiState.searchType,
                                 transitionSpec = {
                                     fadeIn(animationSpec = tween(200)) togetherWith
                                             fadeOut(animationSpec = tween(150))
@@ -304,17 +330,23 @@ fun SearchScreen(
                                 label = "netease_tab_transition"
                             ) { tab ->
                                 when (tab) {
-                                    1 -> NeteasePlaylistResults(
+                                    SearchViewModel.TYPE_PLAYLIST -> NeteasePlaylistResults(
                                         playlists = uiState.neteasePlaylists,
                                         isSearching = uiState.isSearching,
+                                        emptyHint = uiState.emptyHint,
                                         onPlaylistClick = { pl ->
                                             val found = uiState.neteasePlaylists.find { it.id == pl }
-                                            if (found != null) viewModel.previewNeteasePlaylist(found.id, found.name)
+                                            viewModel.openRemotePlaylist(
+                                                MusicSource.NETEASE,
+                                                pl.toString(),
+                                                found?.name ?: "网易云歌单"
+                                            )
                                         }
                                     )
-                                    2 -> ArtistResultList(
+                                    SearchViewModel.TYPE_ARTIST -> ArtistResultList(
                                         results = uiState.neteaseArtists,
                                         isSearching = uiState.isSearching,
+                                        emptyHint = uiState.emptyHint,
                                         onArtistClick = { artist ->
                                             showArtistDetail = artist
                                         }
@@ -322,10 +354,50 @@ fun SearchScreen(
                                     else -> NeteaseSearchResults(
                                         results = uiState.neteaseResults,
                                         isSearching = uiState.isSearching,
+                                        emptyHint = uiState.emptyHint,
                                         onPlay = { song -> viewModel.playSongFromSearch(song) },
                                         onDownload = { song -> viewModel.downloadNeteaseSong(song) },
                                         onAddToPlaylist = { song ->
-                                            pendingVideo = null
+                                            clearPendingAdd()
+                                            pendingNeteaseSong = song
+                                            showPlaylistDialog = true
+                                        }
+                                    )
+                                }
+                            }
+                        } else {
+                            // QQ音乐 / 酷狗 / 汽水：歌曲 / 歌单 / 歌手（汽水无歌手）
+                            AnimatedContent(
+                                targetState = uiState.searchType,
+                                transitionSpec = {
+                                    fadeIn(animationSpec = tween(200)) togetherWith
+                                            fadeOut(animationSpec = tween(150))
+                                },
+                                label = "remote_tab_transition"
+                            ) { tab ->
+                                when (tab) {
+                                    SearchViewModel.TYPE_PLAYLIST -> RemotePlaylistResults(
+                                        playlists = uiState.remotePlaylists,
+                                        isSearching = uiState.isSearching,
+                                        emptyHint = uiState.emptyHint,
+                                        onPlaylistClick = { pl ->
+                                            viewModel.openRemotePlaylist(pl.source, pl.remoteId, pl.name)
+                                        }
+                                    )
+                                    SearchViewModel.TYPE_ARTIST -> RemoteArtistResults(
+                                        artists = uiState.remoteArtists,
+                                        isSearching = uiState.isSearching,
+                                        emptyHint = uiState.emptyHint,
+                                        onArtistClick = { artist -> viewModel.openRemoteArtist(artist) }
+                                    )
+                                    else -> RemoteSongResults(
+                                        songs = uiState.remoteSongs,
+                                        isSearching = uiState.isSearching,
+                                        emptyHint = uiState.emptyHint,
+                                        onPlay = { song -> viewModel.playRemoteSong(song) },
+                                        onAddToPlaylist = { song ->
+                                            clearPendingAdd()
+                                            pendingRemoteSong = song
                                             showPlaylistDialog = true
                                         }
                                     )
@@ -368,18 +440,33 @@ fun SearchScreen(
         }
     }
 
-    // 网易云歌单预览
-    if (uiState.neteasePreviewPlaylistId != null) {
-        BackHandler { viewModel.hideNeteasePreview() }
+    // 远端歌单预览（全部音源通用：网易云 / QQ音乐 / 酷狗 / 汽水）
+    val previewId = uiState.previewPlaylistId
+    if (previewId != null) {
+        BackHandler { viewModel.hidePreview() }
         Box(modifier = Modifier.fillMaxSize()) {
-            NeteasePlaylistPreviewScreen(
-                playlistName = uiState.neteasePreviewPlaylistName,
-                songs = uiState.neteasePreviewSongs,
+            RemotePlaylistPreviewScreen(
+                playlistName = uiState.previewPlaylistName.ifBlank { "歌单" },
+                sourceLabel = uiState.previewSource?.label ?: "",
+                songs = uiState.previewSongs,
                 isLoading = uiState.isLoadingPreview,
-                onBack = { viewModel.hideNeteasePreview() },
-                onPlaySong = { index -> viewModel.playNeteasePreviewSong(index) },
-                onAddToPlaylist = { viewModel.addNeteasePreviewToPlaylist() },
-                musicPlayer = musicPlayer
+                error = uiState.previewError,
+                onBack = { viewModel.hidePreview() },
+                onPlaySong = { index -> viewModel.playPreviewSong(index) },
+                onAddToPlaylist = { viewModel.addPreviewToPlaylist() }
+            )
+        }
+    }
+
+    // QQ音乐 / 酷狗 歌手详情 overlay
+    val remoteArtist = uiState.artistDetail
+    if (remoteArtist != null) {
+        BackHandler { viewModel.closeArtistDetail() }
+        Box(modifier = Modifier.fillMaxSize()) {
+            RemoteArtistDetailScreen(
+                detail = remoteArtist,
+                onBack = { viewModel.closeArtistDetail() },
+                onPlaySong = { song -> viewModel.playArtistSong(song) }
             )
         }
     }
@@ -767,6 +854,7 @@ private fun formatDuration(seconds: Long): String {
 private fun NeteaseSearchResults(
     results: List<com.bilimusic.data.api.netease.NeteaseSong>,
     isSearching: Boolean,
+    emptyHint: String? = null,
     onPlay: (com.bilimusic.data.api.netease.NeteaseSong) -> Unit,
     onDownload: (com.bilimusic.data.api.netease.NeteaseSong) -> Unit = {},
     onAddToPlaylist: (com.bilimusic.data.api.netease.NeteaseSong) -> Unit = {}
@@ -784,7 +872,12 @@ private fun NeteaseSearchResults(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Outlined.Search, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
                 Spacer(Modifier.height(8.dp))
-                Text("未找到结果", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    emptyHint ?: "未找到结果",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                )
             }
         }
     } else {
@@ -859,52 +952,293 @@ private fun NeteaseSongItem(
     }
 }
 
+/** 歌单摘要卡（Neri Clean）：封面 + 标题 + 副标题 + 来源徽标 */
+@Composable
+private fun PlaylistSummaryCard(
+    name: String,
+    coverUrl: String?,
+    subtitle: String,
+    badge: String,
+    onClick: () -> Unit
+) {
+    NeriCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        onClick = onClick
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BiliAsyncImage(
+                model = coverUrl,
+                contentDescription = "封面",
+                modifier = Modifier.size(56.dp).clip(LocalNeriDesign.current.coverSmallShape),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (badge.isNotBlank()) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** 空态占位（搜索中 / 无结果 + 可读提示） */
+@Composable
+private fun SearchStatePlaceholder(isSearching: Boolean, emptyHint: String?, emptyIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.Search) {
+    if (isSearching) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                LoadingIndicator()
+                Spacer(Modifier.height(8.dp))
+                Text("搜索中...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    } else {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(emptyIcon, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    emptyHint ?: "未找到结果",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NeteasePlaylistResults(
     playlists: List<com.bilimusic.data.api.netease.NeteasePlaylist>,
     isSearching: Boolean,
+    emptyHint: String? = null,
     onPlaylistClick: (Long) -> Unit
 ) {
-    if (isSearching && playlists.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
-    } else if (playlists.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Outlined.Search, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                Spacer(Modifier.height(8.dp))
-                Text("未找到歌单", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (playlists.isEmpty()) {
+        SearchStatePlaceholder(isSearching = isSearching, emptyHint = emptyHint ?: "未找到歌单")
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        items(playlists, key = { it.id }) { pl ->
+            PlaylistSummaryCard(
+                name = pl.name,
+                coverUrl = pl.coverUrl,
+                subtitle = "${pl.songCount} 首" + if (pl.nickname.isNotBlank()) " · ${pl.nickname}" else "",
+                badge = "网易云",
+                onClick = { onPlaylistClick(pl.id) }
+            )
+        }
+    }
+}
+
+/** QQ音乐 / 酷狗 / 汽水 歌单结果 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RemotePlaylistResults(
+    playlists: List<RemotePlaylistSummary>,
+    isSearching: Boolean,
+    emptyHint: String? = null,
+    onPlaylistClick: (RemotePlaylistSummary) -> Unit
+) {
+    if (playlists.isEmpty()) {
+        SearchStatePlaceholder(isSearching = isSearching, emptyHint = emptyHint ?: "未找到歌单")
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        itemsIndexed(playlists, key = { idx, pl -> "${pl.source.name}_${pl.remoteId}_$idx" }) { _, pl ->
+            PlaylistSummaryCard(
+                name = pl.name,
+                coverUrl = pl.coverUrl,
+                subtitle = buildString {
+                    append("${pl.songCount} 首")
+                    val creator = pl.creator
+                    if (!creator.isNullOrBlank()) append(" · $creator")
+                },
+                badge = pl.source.label,
+                onClick = { onPlaylistClick(pl) }
+            )
+        }
+    }
+}
+
+/** QQ音乐 / 酷狗 / 汽水 歌曲结果（NeriSongRow + 来源徽标 + 时长） */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RemoteSongResults(
+    songs: List<Music>,
+    isSearching: Boolean,
+    emptyHint: String? = null,
+    onPlay: (Music) -> Unit,
+    onAddToPlaylist: (Music) -> Unit = {}
+) {
+    if (songs.isEmpty()) {
+        SearchStatePlaceholder(isSearching = isSearching, emptyHint = emptyHint ?: "未找到歌曲")
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        itemsIndexed(songs, key = { idx, s -> "${s.id}_$idx" }) { index, song ->
+            RemoteSongItem(
+                song = song,
+                index = index,
+                onPlay = { onPlay(song) },
+                onAddToPlaylist = { onAddToPlaylist(song) }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RemoteSongItem(
+    song: Music,
+    index: Int,
+    onPlay: () -> Unit,
+    onAddToPlaylist: () -> Unit
+) {
+    var showMenu by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val sourceLabel = song.musicSource.label
+
+    NeriSongRow(
+        title = song.title,
+        subtitle = song.artist.ifBlank { "未知" },
+        onClick = onPlay,
+        index = index,
+        coverUrl = song.coverUrl,
+        onMoreClick = { showMenu = true },
+        footer = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = sourceLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primary,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.primary.copy(alpha = 0.12f), CircleShape)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+                if (song.vipOnly) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "VIP",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.error,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.error.copy(alpha = 0.12f), CircleShape)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(formatDuration(song.duration / 1000L), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
         }
-    } else {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-        ) {
-            items(playlists, key = { it.id }) { pl ->
-                NeriCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    onClick = { onPlaylistClick(pl.id) }
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BiliAsyncImage(
-                            model = pl.coverUrl,
-                            contentDescription = "封面",
-                            modifier = Modifier.size(56.dp).clip(LocalNeriDesign.current.coverSmallShape),
-                            contentScale = ContentScale.Crop
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(pl.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                            Text("${pl.songCount} 首 · ${pl.nickname}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    )
+
+    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        DropdownMenuItem(text = { Text("在哔哩哔哩搜索") }, onClick = {
+            showMenu = false
+            try {
+                ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                    data = android.net.Uri.parse("https://search.bilibili.com/all?keyword=${java.net.URLEncoder.encode(song.title + " " + song.artist, "UTF-8")}")
+                })
+            } catch (_: Exception) {}
+        }, leadingIcon = { Icon(Icons.Filled.OpenInBrowser, null) })
+        DropdownMenuItem(text = { Text("添加到歌单") }, onClick = {
+            showMenu = false
+            onAddToPlaylist()
+        }, leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null) })
+    }
+}
+
+/** QQ音乐 / 酷狗 歌手结果 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RemoteArtistResults(
+    artists: List<RemoteArtistItem>,
+    isSearching: Boolean,
+    emptyHint: String? = null,
+    onArtistClick: (RemoteArtistItem) -> Unit
+) {
+    if (artists.isEmpty()) {
+        SearchStatePlaceholder(isSearching = isSearching, emptyHint = emptyHint ?: "未找到歌手")
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        itemsIndexed(artists, key = { idx, a -> "${a.source.name}_${a.id}_$idx" }) { _, artist ->
+            NeriCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                onClick = { onArtistClick(artist) }
+            ) {
+                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BiliAsyncImage(
+                        model = artist.avatar,
+                        contentDescription = "头像",
+                        modifier = Modifier.size(56.dp).clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(artist.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = artist.source.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = buildString {
+                                    append("歌手")
+                                    artist.musicCount?.let { if (it > 0) append(" · $it 首") }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -916,50 +1250,43 @@ fun NeteasePlaylistResults(
 fun ArtistResultList(
     results: List<com.bilimusic.data.api.netease.NeteaseSong>,
     isSearching: Boolean,
+    emptyHint: String? = null,
     onArtistClick: (com.bilimusic.data.api.netease.NeteaseSong) -> Unit
 ) {
-    if (isSearching && results.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
-    } else if (results.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Outlined.Search, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                Spacer(Modifier.height(8.dp))
-                Text("未找到艺人", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    } else {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-        ) {
-            itemsIndexed(results, key = { _, s -> s.id }) { _, artist ->
-                val alpha by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = 1f,
-                    animationSpec = bounceGentle(),
-                    label = "fade"
-                )
-                Box(modifier = Modifier.graphicsLayer(alpha = alpha)) {
-                    NeriCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        onClick = { onArtistClick(artist) }
-                    ) {
-                        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            BiliAsyncImage(
-                                model = artist.coverUrl,
-                                contentDescription = "头像",
-                                modifier = Modifier.size(56.dp).clip(CircleShape),
-                                contentScale = ContentScale.Crop
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(artist.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
-                                Text("歌手", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (results.isEmpty()) {
+        SearchStatePlaceholder(isSearching = isSearching, emptyHint = emptyHint ?: "未找到艺人")
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        itemsIndexed(results, key = { _, s -> s.id }) { _, artist ->
+            val alpha by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = 1f,
+                animationSpec = bounceGentle(),
+                label = "fade"
+            )
+            Box(modifier = Modifier.graphicsLayer(alpha = alpha)) {
+                NeriCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    onClick = { onArtistClick(artist) }
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BiliAsyncImage(
+                            model = artist.coverUrl,
+                            contentDescription = "头像",
+                            modifier = Modifier.size(56.dp).clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(artist.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+                            Text("歌手", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -967,74 +1294,168 @@ fun ArtistResultList(
     }
 }
 
-// ===== 网易云歌单预览 =====
+// ===== 远端歌单预览（全部音源通用） =====
 @Composable
-private fun NeteasePlaylistPreviewScreen(
+private fun RemotePlaylistPreviewScreen(
     playlistName: String,
+    sourceLabel: String,
     songs: List<Music>,
     isLoading: Boolean,
+    error: String? = null,
     onBack: () -> Unit,
     onPlaySong: (Int) -> Unit,
-    onAddToPlaylist: () -> Unit,
-    musicPlayer: MusicPlayer?
+    onAddToPlaylist: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        // Header
         TopAppBar(
-            title = { Text(playlistName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            title = {
+                Column {
+                    Text(playlistName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (sourceLabel.isNotBlank()) {
+                        Text(sourceLabel, style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                    }
+                }
+            },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             actions = {
-                TextButton(onClick = onAddToPlaylist) {
-                    Icon(Icons.Filled.PlaylistAdd, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("创建歌单")
+                if (songs.isNotEmpty()) {
+                    TextButton(onClick = onAddToPlaylist) {
+                        Icon(Icons.Filled.PlaylistAdd, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("创建歌单")
+                    }
                 }
             }
         )
 
-        if (isLoading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingIndicator()
+        when {
+            isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            songs.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    error ?: "歌单为空",
+                    color = colors.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                )
             }
-        } else if (songs.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("歌单为空", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            LazyColumn(Modifier.fillMaxSize()) {
-                itemsIndexed(songs, key = { _, s -> s.id }) { index, song ->
-                    ListItem(
-                        headlineContent = { Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = {
+            else -> LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+            ) {
+                itemsIndexed(songs, key = { idx, s -> "${s.id}_$idx" }) { index, song ->
+                    NeriSongRow(
+                        title = song.title,
+                        subtitle = song.artist.ifBlank { "未知" },
+                        onClick = { onPlaySong(index) },
+                        index = index,
+                        coverUrl = song.coverUrl,
+                        footer = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                Spacer(Modifier.width(4.dp))
-                                Text("网易云", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            }
-                        },
-                        leadingContent = {
-                            if (song.coverUrl != null) {
-                                BiliAsyncImage(model = song.coverUrl, null, Modifier.size(40.dp).clip(LocalNeriDesign.current.coverSmallShape), ContentScale.Crop)
-                            } else Icon(Icons.Filled.MusicNote, null)
-                        },
-                        trailingContent = {
-                            var showMenu by remember { mutableStateOf(false) }
-                            Row {
-                                IconButton(onClick = { onPlaySong(index) }) { Icon(Icons.Filled.PlayArrow, "播放", Modifier.size(18.dp)) }
-                                Box {
-                                    IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, "更多", Modifier.size(18.dp)) }
-                                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                                        DropdownMenuItem(text = { Text("播放") }, onClick = { showMenu = false; onPlaySong(index) }, leadingIcon = { Icon(Icons.Filled.PlayArrow, null) })
-                                        DropdownMenuItem(text = { Text("添加到歌单") }, onClick = {
-                                            showMenu = false
-                                        }, leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null) })
-                                    }
+                                if (sourceLabel.isNotBlank()) {
+                                    Text(sourceLabel, style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                                    Spacer(Modifier.width(6.dp))
                                 }
+                                Text(
+                                    formatDuration(song.duration / 1000L),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant
+                                )
                             }
-                        },
-                        modifier = Modifier.clickable { onPlaySong(index) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ===== QQ音乐 / 酷狗 歌手详情 =====
+@Composable
+private fun RemoteArtistDetailScreen(
+    detail: ArtistDetailUi,
+    onBack: () -> Unit,
+    onPlaySong: (Music) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalNeriDesign.current
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text(detail.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = tokens.pageHorizontalPadding, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BiliAsyncImage(
+                model = detail.coverUrl,
+                contentDescription = "头像",
+                modifier = Modifier.size(64.dp).clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    detail.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "${detail.source.label} · 热门歌曲",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+        }
+
+        when {
+            detail.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            detail.songs.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    detail.hint ?: "暂无歌曲",
+                    color = colors.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                )
+            }
+            else -> LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+            ) {
+                itemsIndexed(detail.songs, key = { idx, s -> "${s.id}_$idx" }) { index, song ->
+                    NeriSongRow(
+                        title = song.title,
+                        subtitle = song.artist.ifBlank { "未知" },
+                        onClick = { onPlaySong(song) },
+                        index = index,
+                        coverUrl = song.coverUrl,
+                        footer = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = detail.source.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primary,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.primary.copy(alpha = 0.12f), CircleShape)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    formatDuration(song.duration / 1000L),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                        }
                     )
                 }
             }

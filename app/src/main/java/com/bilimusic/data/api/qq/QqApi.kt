@@ -44,10 +44,38 @@ object QqApi {
 
     // ============================== 搜索 ==============================
 
+    /**
+     * 最近一次 musicu.fcg 响应里 `req.code`（0=成功/未知；2001 表示被要求登录，常见于
+     * 出口 IP 被风控的匿名请求）。仅用于给搜索页错误态提供可读提示，不参与业务判断。
+     */
+    @Volatile
+    var lastResponseCode: Int = 0
+        private set
+
+    /**
+     * 搜索分段重试（桌面 qqmusic.ts:150-170 searchSectionWithRetry 同款）：
+     * QQ 搜索接口偶发返回空列表（突发请求 / 进程内首个请求），空结果时短延迟重试，
+     * 最多 3 次，延迟 350ms × attempt；仍为空则如实返回空（关键词确实无结果）。
+     */
+    private suspend fun <T> searchSectionWithRetry(fetch: suspend () -> List<T>): List<T> {
+        for (attempt in 0 until 3) {
+            try {
+                val mapped = fetch()
+                if (mapped.isNotEmpty()) return mapped
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "search attempt ${attempt + 1} failed: ${e.message}")
+            }
+            if (attempt < 2) kotlinx.coroutines.delay(350L * (attempt + 1))
+        }
+        return emptyList()
+    }
+
     /** 匿名搜索歌曲（桌面 qqmusic.ts:124-144，search_type=7；7 才稳定出数据，不要改回 0） */
     suspend fun searchSongs(keyword: String, page: Int = 1, pageSize: Int = 30): List<Music> =
         withContext(Dispatchers.IO) {
-            try {
+            searchSectionWithRetry {
                 val numPerPage = minOf(60, maxOf(1, pageSize))
                 val param = JSONObject().apply {
                     put("num_per_page", numPerPage.toString())
@@ -60,20 +88,17 @@ object QqApi {
                     put("module", "music.search.SearchCgiService")
                     put("param", param)
                 }
-                val data = postMusicu(req, QqSign.comm()) ?: return@withContext emptyList()
+                val data = postMusicu(req, QqSign.comm()) ?: return@searchSectionWithRetry emptyList()
                 val list = data.optJSONObject("body")?.optJSONObject("song")?.optJSONArray("list")
-                    ?: return@withContext emptyList()
+                    ?: return@searchSectionWithRetry emptyList()
                 mapSongList(list)
-            } catch (e: Exception) {
-                Log.w(TAG, "searchSongs failed: ${e.message}")
-                emptyList()
             }
         }
 
     /** 歌单搜索（桌面 qqmusic.ts:173-211，search_type=3） */
     suspend fun searchPlaylists(keyword: String, page: Int = 1, pageSize: Int = 20): List<RemotePlaylistSummary> =
         withContext(Dispatchers.IO) {
-            try {
+            searchSectionWithRetry {
                 val numPerPage = minOf(50, maxOf(1, pageSize))
                 val param = JSONObject().apply {
                     put("num_per_page", numPerPage.toString())
@@ -86,20 +111,17 @@ object QqApi {
                     put("module", "music.search.SearchCgiService")
                     put("param", param)
                 }
-                val data = postMusicu(req, QqSign.comm()) ?: return@withContext emptyList()
+                val data = postMusicu(req, QqSign.comm()) ?: return@searchSectionWithRetry emptyList()
                 val list = data.optJSONObject("body")?.optJSONObject("songlist")?.optJSONArray("list")
-                    ?: return@withContext emptyList()
+                    ?: return@searchSectionWithRetry emptyList()
                 (0 until list.length()).mapNotNull { i -> playlistSummaryFromItem(list.getJSONObject(i)) }
-            } catch (e: Exception) {
-                Log.w(TAG, "searchPlaylists failed: ${e.message}")
-                emptyList()
             }
         }
 
     /** 歌手搜索（桌面 qqmusic.ts:214-246，search_type=1；mid 用于后续拉热门歌曲） */
     suspend fun searchArtists(keyword: String, page: Int = 1, pageSize: Int = 20): List<QqArtistBrief> =
         withContext(Dispatchers.IO) {
-            try {
+            searchSectionWithRetry {
                 val numPerPage = minOf(50, maxOf(1, pageSize))
                 val param = JSONObject().apply {
                     put("num_per_page", numPerPage.toString())
@@ -112,13 +134,10 @@ object QqApi {
                     put("module", "music.search.SearchCgiService")
                     put("param", param)
                 }
-                val data = postMusicu(req, QqSign.comm()) ?: return@withContext emptyList()
+                val data = postMusicu(req, QqSign.comm()) ?: return@searchSectionWithRetry emptyList()
                 val list = data.optJSONObject("body")?.optJSONObject("singer")?.optJSONArray("list")
-                    ?: return@withContext emptyList()
+                    ?: return@searchSectionWithRetry emptyList()
                 (0 until list.length()).mapNotNull { i -> artistFromItem(list.getJSONObject(i)) }
-            } catch (e: Exception) {
-                Log.w(TAG, "searchArtists failed: ${e.message}")
-                emptyList()
             }
         }
 
@@ -381,7 +400,9 @@ object QqApi {
                     return@withContext null
                 }
                 val root = JSONObject(text)
-                root.optJSONObject("req")?.optJSONObject("data")
+                val reqNode = root.optJSONObject("req")
+                lastResponseCode = reqNode?.optInt("code", 0) ?: 0
+                reqNode?.optJSONObject("data")
             }
         } catch (e: Exception) {
             Log.w(TAG, "postMusicu failed: ${e.message}")
