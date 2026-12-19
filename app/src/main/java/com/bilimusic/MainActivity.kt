@@ -33,6 +33,7 @@ import coil.compose.AsyncImage
 import com.bilimusic.data.preferences.AppPreferences
 import com.bilimusic.player.MusicPlayer
 import com.bilimusic.ui.components.CleanFloatingTabBar
+import com.bilimusic.ui.components.LocalBottomBarsInset
 import com.bilimusic.ui.components.LocalIsBackgroundActive
 import com.bilimusic.ui.components.MiniPlayerBar
 import com.bilimusic.ui.navigation.Screen
@@ -236,6 +237,8 @@ fun MainScreen(musicPlayer: MusicPlayer) {
     val playerUiState by playerViewModel.uiState.collectAsState()
     val settingsUiState by settingsViewModel.uiState.collectAsState()
 
+    val bottomBarsInset = if (playerUiState.currentSong != null && !showPlayer) 166.dp else 96.dp
+
     // Haze state for behind-content blur on mini player only
     val hazeState = remember { HazeState() }
 
@@ -324,14 +327,10 @@ fun MainScreen(musicPlayer: MusicPlayer) {
             ) {
                 // Tab content - marks blur source for mini player
                 Box(modifier = Modifier.fillMaxSize().haze(state = hazeState)) {
-                    // Inner content area — bottom padding is applied here to keep
-                    // scroll content out from behind the NavigationBar/MiniPlayer.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(bottom = if (playerUiState.currentSong != null && !showPlayer) 166.dp else 96.dp)
-                    ) {
-                        AnimatedContent(
+                    // 内容不再整体裁在底栏上方，而是滚到底栏后面形成毛玻璃模糊；
+                    // 各页面列表用 LocalBottomBarsInset 补足底部 contentPadding。
+                    CompositionLocalProvider(LocalBottomBarsInset provides bottomBarsInset) {
+                    AnimatedContent(
                         targetState = selectedTab,
                         transitionSpec = {
                             if (!AnimationConfig.springEnabled.value) {
@@ -355,8 +354,8 @@ fun MainScreen(musicPlayer: MusicPlayer) {
                         when (tab) {
                             0 -> SearchScreen(musicPlayer = musicPlayer)
                             1 -> ChartsScreen(
-                                onPlaySong = { song -> musicPlayer.playSong(song, listOf(song)) },
-                                onPlayAll = { songs -> if (songs.isNotEmpty()) musicPlayer.playSongList(songs, 0) }
+                                onPlaySong = { song -> playerViewModel.playFromHost(listOf(song), 0) },
+                                onPlayAll = { songs -> if (songs.isNotEmpty()) playerViewModel.playFromHost(songs, 0) }
                             )
                             2 -> PlaylistScreen()
                             3 -> DownloadsScreen()
@@ -442,10 +441,10 @@ fun MainScreen(musicPlayer: MusicPlayer) {
                     .background(MaterialTheme.colorScheme.background)
             ) {
                 FavoritesScreen(
-                    onPlaySong = { song -> musicPlayer.playSong(song, listOf(song)) },
+                    onPlaySong = { song -> playerViewModel.playFromHost(listOf(song), 0) },
                     onPlayAll = { songs ->
                         if (songs.isNotEmpty()) {
-                            musicPlayer.playSongList(songs, 0)
+                            playerViewModel.playFromHost(songs, 0)
                             showFavorites = false
                         }
                     },

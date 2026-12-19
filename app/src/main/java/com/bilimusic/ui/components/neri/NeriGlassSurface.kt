@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -29,7 +30,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.bilimusic.ui.theme.neri.LocalHasCustomBackground
 import com.bilimusic.ui.theme.neri.LocalNeriDesign
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -56,9 +56,8 @@ fun NeriGlassSurface(
 ) {
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
-    val hasCustomBackground = LocalHasCustomBackground.current
     val blurEnabled = hazeState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val fallbackAlpha = if (hasCustomBackground) 0.82f else 0.96f
+    val sheenStrength = if (dark) 0.11f else 0.28f
 
     val glassModifier = if (blurEnabled) {
         Modifier.hazeChild(
@@ -71,6 +70,8 @@ fun NeriGlassSurface(
             )
         )
     } else {
+        // API<31 无 RenderEffect 模糊：退回半透明底，但保留透明度而不是近不透明实色
+        val fallbackAlpha = (tintAlpha + 0.10f).coerceIn(0.35f, 0.72f)
         Modifier.background(tintColor.copy(alpha = fallbackAlpha), shape)
     }
 
@@ -84,9 +85,24 @@ fun NeriGlassSurface(
                 spotColor = Color.Black.copy(alpha = if (dark) 0.30f else 0.12f)
             )
             .then(glassModifier)
-            .border(borderWidth, borderColor, shape),
-        content = content
-    )
+            .border(borderWidth, borderColor, shape)
+    ) {
+        // 顶部高光 + 底部微弱反光：玻璃质感（深色底上也能看出通透层次）
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = sheenStrength),
+                        0.42f to Color.White.copy(alpha = sheenStrength * 0.12f),
+                        0.78f to Color.Transparent,
+                        1f to Color.White.copy(alpha = sheenStrength * 0.20f)
+                    ),
+                    shape
+                )
+        )
+        content()
+    }
 }
 
 /**

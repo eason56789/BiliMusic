@@ -32,6 +32,7 @@ import com.bilimusic.data.model.Music
 import com.bilimusic.data.model.MusicSource
 import com.bilimusic.ui.components.BiliAsyncImage
 import com.bilimusic.ui.components.SourceBadge
+import com.bilimusic.ui.components.bottomScrollPadding
 import com.bilimusic.ui.components.neri.NeriGlassIconButton
 import com.bilimusic.ui.components.neri.NeriGroupCard
 import com.bilimusic.ui.components.neri.NeriLargeTopBar
@@ -226,7 +227,7 @@ private fun ChartContent(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomScrollPadding(20.dp)),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             itemsIndexed(section.songs, key = { _, song -> song.id }) { index, song ->

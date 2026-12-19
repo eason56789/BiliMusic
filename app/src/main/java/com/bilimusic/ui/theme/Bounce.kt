@@ -19,16 +19,16 @@ fun smoothSpringIntOffset(): FiniteAnimationSpec<IntOffset> =
 
 /** 运行时可观察的回弹配置（默认值对齐 MD3 Expressive：bouncy spring） */
 object AnimationConfig {
-    val dampingRatio = mutableFloatStateOf(0.8f)
+    val dampingRatio = mutableFloatStateOf(1f)
     val stiffness = mutableFloatStateOf(380f)
-    val springEnabled = mutableStateOf(true)
+    val springEnabled = mutableStateOf(false)
 }
 
 /** 从当前配置创建回弹 spring，关闭时退回 tween */
 fun bounceSpring(): FiniteAnimationSpec<Float> {
     if (!AnimationConfig.springEnabled.value) return tween(300)
     return spring(
-        dampingRatio = AnimationConfig.dampingRatio.floatValue,
+        dampingRatio = AnimationConfig.dampingRatio.floatValue.coerceAtLeast(1f),
         stiffness = AnimationConfig.stiffness.floatValue
     )
 }
@@ -36,7 +36,7 @@ fun bounceSpring(): FiniteAnimationSpec<Float> {
 fun bounceGentle(): FiniteAnimationSpec<Float> {
     if (!AnimationConfig.springEnabled.value) return tween(300)
     return spring(
-        dampingRatio = (AnimationConfig.dampingRatio.floatValue + 0.2f).coerceAtMost(1.5f),
+        dampingRatio = AnimationConfig.dampingRatio.floatValue.coerceAtLeast(1f),
         stiffness = AnimationConfig.stiffness.floatValue
     )
 }
@@ -44,7 +44,7 @@ fun bounceGentle(): FiniteAnimationSpec<Float> {
 fun bounceSpringIntOffset(): FiniteAnimationSpec<IntOffset> {
     if (!AnimationConfig.springEnabled.value) return tween(300)
     return spring(
-        dampingRatio = AnimationConfig.dampingRatio.floatValue,
+        dampingRatio = AnimationConfig.dampingRatio.floatValue.coerceAtLeast(1f),
         stiffness = AnimationConfig.stiffness.floatValue
     )
 }

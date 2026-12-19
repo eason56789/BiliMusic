@@ -103,7 +103,7 @@ internal suspend fun InteractionSource.animateCleanPress(
                 animationSpec = if (target > 0f) {
                     spring(dampingRatio = 1f, stiffness = 1400f)
                 } else {
-                    spring(dampingRatio = 0.62f, stiffness = 420f)
+                    spring(dampingRatio = 1f, stiffness = 420f)
                 }
             ) { onFrame() }
         }

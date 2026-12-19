@@ -73,10 +73,10 @@ fun CleanFloatingTabBar(
             shape = CircleShape,
             hazeState = hazeState,
             tintColor = colors.surfaceContainerLow,
-            tintAlpha = 0.72f,
-            borderColor = colors.onSurface.copy(alpha = 0.08f),
+            tintAlpha = 0.42f,
+            borderColor = colors.onSurface.copy(alpha = 0.12f),
             shadowElevation = 18.dp,
-            blurRadius = 26.dp
+            blurRadius = 28.dp
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val horizontalPadding = 6.dp

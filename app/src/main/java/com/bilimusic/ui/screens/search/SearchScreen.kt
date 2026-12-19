@@ -38,6 +38,7 @@ import com.bilimusic.data.model.MusicSource
 import com.bilimusic.data.model.RemotePlaylistSummary
 import com.bilimusic.ui.components.LocalIsBackgroundActive
 import com.bilimusic.ui.components.LocalDownloadedSongIds
+import com.bilimusic.ui.components.bottomScrollPadding
 import com.bilimusic.ui.components.BiliAsyncImage
 import com.bilimusic.ui.theme.bounceSpring
 import com.bilimusic.ui.theme.bounceGentle
@@ -512,7 +513,7 @@ private fun RecommendedContent(
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)
+        contentPadding = PaddingValues(top = 4.dp, bottom = bottomScrollPadding(24.dp))
     ) {
         // 热力飙升
         if (hotSongs.isNotEmpty()) {
@@ -742,7 +743,7 @@ private fun SearchResults(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = bottomScrollPadding(4.dp))
             ) {
                 itemsIndexed(results, key = { idx, item -> "${item.bvid}_$idx" }) { index, video ->
                     SearchResultItem(
@@ -883,7 +884,7 @@ private fun NeteaseSearchResults(
     } else {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+            contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = bottomScrollPadding(4.dp))
         ) {
             itemsIndexed(results, key = { _, s -> s.id }) { index, song ->
                 NeteaseSongItem(
@@ -1042,7 +1043,7 @@ fun NeteasePlaylistResults(
     }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = bottomScrollPadding(4.dp))
     ) {
         items(playlists, key = { it.id }) { pl ->
             PlaylistSummaryCard(
@@ -1071,7 +1072,7 @@ private fun RemotePlaylistResults(
     }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = bottomScrollPadding(4.dp))
     ) {
         itemsIndexed(playlists, key = { idx, pl -> "${pl.source.name}_${pl.remoteId}_$idx" }) { _, pl ->
             PlaylistSummaryCard(
@@ -1105,7 +1106,7 @@ private fun RemoteSongResults(
     }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = bottomScrollPadding(4.dp))
     ) {
         itemsIndexed(songs, key = { idx, s -> "${s.id}_$idx" }) { index, song ->
             RemoteSongItem(
@@ -1198,7 +1199,7 @@ private fun RemoteArtistResults(
     }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = bottomScrollPadding(4.dp))
     ) {
         itemsIndexed(artists, key = { idx, a -> "${a.source.name}_${a.id}_$idx" }) { _, artist ->
             NeriCard(
@@ -1259,7 +1260,7 @@ fun ArtistResultList(
     }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = bottomScrollPadding(4.dp))
     ) {
         itemsIndexed(results, key = { _, s -> s.id }) { _, artist ->
             val alpha by androidx.compose.animation.core.animateFloatAsState(
@@ -1342,7 +1343,7 @@ private fun RemotePlaylistPreviewScreen(
             }
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = bottomScrollPadding(4.dp))
             ) {
                 itemsIndexed(songs, key = { idx, s -> "${s.id}_$idx" }) { index, song ->
                     NeriSongRow(
@@ -1428,7 +1429,7 @@ private fun RemoteArtistDetailScreen(
             }
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = bottomScrollPadding(4.dp))
             ) {
                 itemsIndexed(detail.songs, key = { idx, s -> "${s.id}_$idx" }) { index, song ->
                     NeriSongRow(

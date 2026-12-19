@@ -492,19 +492,19 @@ class AppPreferences(private val context: Context) {
 
     // ===== Spring Animation =====
     val springDamping: Flow<Float> = context.dataStore.data.map { prefs ->
-        prefs[KEY_SPRING_DAMPING] ?: 0.7f
+        prefs[KEY_SPRING_DAMPING] ?: 1f
     }
     suspend fun setSpringDamping(v: Float) {
         context.dataStore.edit { prefs -> prefs[KEY_SPRING_DAMPING] = v }
     }
     val springStiffness: Flow<Float> = context.dataStore.data.map { prefs ->
-        prefs[KEY_SPRING_STIFFNESS] ?: 260f
+        prefs[KEY_SPRING_STIFFNESS] ?: 380f
     }
     suspend fun setSpringStiffness(v: Float) {
         context.dataStore.edit { prefs -> prefs[KEY_SPRING_STIFFNESS] = v }
     }
     val springEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[KEY_SPRING_ENABLED] ?: true
+        prefs[KEY_SPRING_ENABLED] ?: false
     }
     suspend fun setSpringEnabled(v: Boolean) {
         context.dataStore.edit { prefs -> prefs[KEY_SPRING_ENABLED] = v }

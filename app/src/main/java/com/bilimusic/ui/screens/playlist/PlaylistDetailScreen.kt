@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.bilimusic.data.model.Music
 import com.bilimusic.ui.components.BiliAsyncImage
+import com.bilimusic.ui.components.bottomScrollPadding
 import com.bilimusic.ui.components.neri.NeriSongRow
 import com.bilimusic.ui.theme.bounceSpring
 import com.bilimusic.ui.theme.neri.LocalNeriDesign
@@ -171,7 +172,7 @@ internal fun PlaylistDetailScreen(
                 Text("歌单为空", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottomScrollPadding(24.dp))) {
                 itemsIndexed(displaySongs, key = { _, s -> s.id }) { index, song ->
                     val dragModifier = if (isSelecting && args.canReorder) {
                         Modifier

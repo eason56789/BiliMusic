@@ -462,19 +462,26 @@ private fun PlayerContent(
                                                 animatedVisibilityScope = this@AnimatedContent
                                             )
                                     ) {
-                                        AnimatedContent(
-                                            targetState = song.coverUrl ?: "",
-                                            transitionSpec = {
-                                                (slideInHorizontally(coverSlideInSpec) { width -> width } + fadeIn(coverFadeInSpec)) togetherWith
-                                                        (slideOutHorizontally(coverSlideOutSpec) { width -> -width } + fadeOut(coverFadeOutSpec))
-                                            },
-                                            label = "cover_slide_compact"
-                                        ) { url ->
-                                            if (url.isNotEmpty()) {
-                                                BiliAsyncImage(model = url, contentDescription = "专辑封面", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                            } else {
-                                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                    Icon(Icons.Filled.MusicNote, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                                        // 内层再裁一次圆角，保证切歌词的 sharedElement 过渡覆盖层也保持圆角
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(tokens.coverSmallShape)
+                                        ) {
+                                            AnimatedContent(
+                                                targetState = song.coverUrl ?: "",
+                                                transitionSpec = {
+                                                    (slideInHorizontally(coverSlideInSpec) { width -> width } + fadeIn(coverFadeInSpec)) togetherWith
+                                                            (slideOutHorizontally(coverSlideOutSpec) { width -> -width } + fadeOut(coverFadeOutSpec))
+                                                },
+                                                label = "cover_slide_compact"
+                                            ) { url ->
+                                                if (url.isNotEmpty()) {
+                                                    BiliAsyncImage(model = url, contentDescription = "专辑封面", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                                } else {
+                                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                        Icon(Icons.Filled.MusicNote, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                                                    }
                                                 }
                                             }
                                         }
@@ -594,19 +601,27 @@ private fun PlayerContent(
                                                     .then(coverSharedModifierNormal)
                                                     .sharedElement(sharedContentState = coverState, animatedVisibilityScope = this@AnimatedContent)
                                             ) {
-                                                AnimatedContent(
-                                                    targetState = song.coverUrl ?: "",
-                                                    transitionSpec = {
-                                                        (slideInHorizontally(coverSlideInSpec) { width -> width } + fadeIn(coverFadeInSpec)) togetherWith
-                                                                (slideOutHorizontally(coverSlideOutSpec) { width -> -width } + fadeOut(coverFadeOutSpec))
-                                                    },
-                                                    label = "cover_slide_full"
-                                                ) { url ->
-                                                    if (url.isNotEmpty()) {
-                                                        BiliAsyncImage(model = url, contentDescription = "专辑封面", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                                    } else {
-                                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                            Icon(Icons.Filled.MusicNote, null, Modifier.size(80.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                                                // 内层再裁一次圆角：sharedElement 转场期间内容在覆盖层单独绘制，
+                                                // 只在外层 clip 不足以保证覆盖层里的圆角，内层 clip 会随内容一起绘制
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(tokens.coverLargeShape)
+                                                ) {
+                                                    AnimatedContent(
+                                                        targetState = song.coverUrl ?: "",
+                                                        transitionSpec = {
+                                                            (slideInHorizontally(coverSlideInSpec) { width -> width } + fadeIn(coverFadeInSpec)) togetherWith
+                                                                    (slideOutHorizontally(coverSlideOutSpec) { width -> -width } + fadeOut(coverFadeOutSpec))
+                                                        },
+                                                        label = "cover_slide_full"
+                                                    ) { url ->
+                                                        if (url.isNotEmpty()) {
+                                                            BiliAsyncImage(model = url, contentDescription = "专辑封面", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                                        } else {
+                                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                                Icon(Icons.Filled.MusicNote, null, Modifier.size(80.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -660,7 +675,7 @@ private fun PlayerContent(
                 duration = uiState.duration,
                 progressBarStyle = uiState.progressBarStyle,
                 activeColor = MaterialTheme.colorScheme.primary,
-                inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                inactiveColor = MaterialTheme.colorScheme.surfaceVariant,
                 isDragging = isDragging,
                 onDraggingChange = { isDragging = it },
                 onSeek = onSeek,
@@ -670,27 +685,32 @@ private fun PlayerContent(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Row 1: Playback controls (prev/play/next) — centered
-            // Clean 风：skip/next 无底座透明 48dp 点击区，图标 30dp；主按钮 72dp 圆形 primary 实心。
+            // 恢复旧版 Expressive 样式：两侧按钮带 spring 点按缩放；播放主按钮用
+            // MaterialShapes.Cookie9Sided 个性形状容器，按下时缩放 + 容器色调双重反馈。
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val prevInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .pressScale(prevInteraction)
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable(interactionSource = prevInteraction, indication = null) { onPrevious() },
-                    contentAlignment = Alignment.Center
+                IconButton(
+                    onClick = onPrevious,
+                    interactionSource = prevInteraction,
+                    modifier = Modifier.pressScale(prevInteraction)
                 ) {
-                    Icon(Icons.Filled.SkipPrevious, "上一首", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(30.dp))
+                    Icon(Icons.Filled.SkipPrevious, "上一首", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(40.dp))
                 }
                 Spacer(Modifier.width(24.dp))
 
-                // 播放主按钮：72dp 圆形 primary 实心容器，按下缩放 0.9
+                // 播放主按钮：MaterialShapes.Cookie9Sided.toShape() 个性容器
                 val playInteraction = remember { MutableInteractionSource() }
+                val playPressed by playInteraction.collectIsPressedAsState()
+                val playButtonShape = MaterialShapes.Cookie9Sided.toShape()
+                val playButtonColor by animateColorAsState(
+                    targetValue = if (playPressed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary,
+                    animationSpec = expressiveDefaultEffects(),
+                    label = "play_button_color"
+                )
                 // 图标切换动效规格（组合期解析，transitionSpec 内不能调用 @Composable getter）
                 val playIconScaleInSpec = expressiveFastSpatial<Float>()
                 val playIconFadeInSpec = expressiveDefaultEffects<Float>()
@@ -700,8 +720,8 @@ private fun PlayerContent(
                     modifier = Modifier
                         .pressScale(playInteraction, pressedScale = 0.9f)
                         .size(72.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
+                        .clip(playButtonShape)
+                        .background(playButtonColor)
                         .clickable(interactionSource = playInteraction, indication = null) { onPlayPause() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -718,22 +738,19 @@ private fun PlayerContent(
                         Icon(
                             if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             if (playing) "暂停" else "播放",
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = if (playPressed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(34.dp)
                         )
                     }
                 }
                 Spacer(Modifier.width(24.dp))
                 val nextInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .pressScale(nextInteraction)
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable(interactionSource = nextInteraction, indication = null) { onNext() },
-                    contentAlignment = Alignment.Center
+                IconButton(
+                    onClick = onNext,
+                    interactionSource = nextInteraction,
+                    modifier = Modifier.pressScale(nextInteraction)
                 ) {
-                    Icon(Icons.Filled.SkipNext, "下一首", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(30.dp))
+                    Icon(Icons.Filled.SkipNext, "下一首", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(40.dp))
                 }
             }
 
@@ -746,24 +763,38 @@ private fun PlayerContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // 循环模式
-                CleanUtilityIconButton(
-                    icon = when (uiState.playMode) { PlayMode.LOOP -> Icons.Outlined.Loop; PlayMode.SHUFFLE -> Icons.Outlined.Shuffle; PlayMode.SINGLE -> Icons.Outlined.RepeatOne },
-                    contentDescription = "播放模式",
-                    tint = if (uiState.playMode != PlayMode.LOOP) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    onClick = onCyclePlayMode
-                )
+                val playModeInteraction = remember { MutableInteractionSource() }
+                IconButton(
+                    onClick = onCyclePlayMode,
+                    interactionSource = playModeInteraction,
+                    modifier = Modifier.pressScale(playModeInteraction)
+                ) {
+                    Icon(
+                        when (uiState.playMode) { PlayMode.LOOP -> Icons.Outlined.Loop; PlayMode.SHUFFLE -> Icons.Outlined.Shuffle; PlayMode.SINGLE -> Icons.Outlined.RepeatOne },
+                        "播放模式",
+                        tint = if (uiState.playMode != PlayMode.LOOP) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
                 // 歌词
-                CleanUtilityIconButton(
-                    // Article 为方向性图标，改用 AutoMirrored 版本消除弃用警告
-                    icon = if (uiState.showLyrics) Icons.AutoMirrored.Filled.Article else Icons.AutoMirrored.Outlined.Article,
-                    contentDescription = "歌词",
-                    tint = when {
-                        uiState.showLyrics -> MaterialTheme.colorScheme.primary
-                        uiState.lyrics.isNotEmpty() -> MaterialTheme.colorScheme.onSurface
-                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                    },
-                    onClick = { onToggleLyrics() }
-                )
+                val lyricsInteraction = remember { MutableInteractionSource() }
+                IconButton(
+                    onClick = { onToggleLyrics() },
+                    interactionSource = lyricsInteraction,
+                    modifier = Modifier.pressScale(lyricsInteraction)
+                ) {
+                    Icon(
+                        // Article 为方向性图标，改用 AutoMirrored 版本消除弃用警告
+                        if (uiState.showLyrics) Icons.AutoMirrored.Filled.Article else Icons.AutoMirrored.Outlined.Article,
+                        contentDescription = "歌词",
+                        tint = when {
+                            uiState.showLyrics -> MaterialTheme.colorScheme.primary
+                            uiState.lyrics.isNotEmpty() -> MaterialTheme.colorScheme.onSurface
+                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                        },
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
                 // 歌词语言切换（仅当歌曲确实存在可切换的多语言/翻译时显示）
                 if (uiState.lyrics.isNotEmpty() && uiState.lyricsCanCycle) {
                     val modeLabel = when (uiState.lyricsMode) { 0 -> "中"; 1 -> "EN"; else -> "中EN" }
@@ -774,22 +805,26 @@ private fun PlayerContent(
                 }
                 // 下载（本地歌曲不显示）
                 if (!song.isLocal && song.source != "LOCAL") {
-                    CleanUtilityIconButton(
-                        icon = Icons.Filled.Download,
-                        contentDescription = "下载",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        onClick = onDownload
-                    )
+                    val downloadInteraction = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = onDownload,
+                        interactionSource = downloadInteraction,
+                        modifier = Modifier.pressScale(downloadInteraction)
+                    ) {
+                        Icon(Icons.Filled.Download, "下载", tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
+                    }
                 }
                 // 更多
                 var showMoreMenu by remember { mutableStateOf(false) }
+                val moreInteraction = remember { MutableInteractionSource() }
                 Box {
-                    CleanUtilityIconButton(
-                        icon = Icons.Filled.MoreVert,
-                        contentDescription = "更多",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        onClick = { showMoreMenu = true }
-                    )
+                    IconButton(
+                        onClick = { showMoreMenu = true },
+                        interactionSource = moreInteraction,
+                        modifier = Modifier.pressScale(moreInteraction)
+                    ) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
+                    }
                     if (showMoreMenu) {
                         ModalBottomSheet(
                             onDismissRequest = { showMoreMenu = false },
@@ -1119,33 +1154,8 @@ private fun PlaybackProgressSection(
 
     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(formatDuration(currentPosition), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("-${formatDuration((duration - currentPosition).coerceAtLeast(0))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/**
- * Clean 工具行图标按钮：无底座透明 48dp 点击区，图标 26dp；
- * 激活态由调用方传 primary 色，常规态传 onSurface/onSurfaceVariant。
- */
-@Composable
-private fun CleanUtilityIconButton(
-    icon: ImageVector,
-    contentDescription: String?,
-    tint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .pressScale(interactionSource)
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(26.dp))
+        Text(formatDuration(currentPosition), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+        Text("-${formatDuration((duration - currentPosition).coerceAtLeast(0))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
     }
 }
 

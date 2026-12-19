@@ -97,10 +97,11 @@ fun MiniPlayerBar(
                 shape = tokens.miniPlayerShape,
                 hazeState = hazeState,
                 tintColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                tintAlpha = alpha.coerceIn(0.1f, 1f),
-                borderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                // 设置里的「迷你播放器透明度」继续可调，但上限封在 55%，保证始终能透出模糊背景
+                tintAlpha = (0.30f + alpha.coerceIn(0f, 1f) * 0.25f),
+                borderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
                 shadowElevation = 16.dp,
-                blurRadius = 24.dp
+                blurRadius = 28.dp
             ) {
                 Row(
                     modifier = Modifier

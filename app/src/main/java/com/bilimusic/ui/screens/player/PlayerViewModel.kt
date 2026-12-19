@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import android.util.Log
 import com.bilimusic.data.api.BilibiliApiClient
 import com.bilimusic.data.model.*
+import com.bilimusic.data.player.PlayableSource
 import com.bilimusic.data.player.PlaybackSourceResolver
 import com.bilimusic.data.preferences.AppPreferences
 import com.bilimusic.data.repository.MusicRepository
@@ -473,6 +474,98 @@ class PlayerViewModel @Inject constructor(
             Log.w("PlayerVM", "resolver 取流失败，回退旧链路: ${e.message}")
             _uiState.update { it.copy(isFallbackSource = false) }
             musicPlayer.playSong(song, list)
+        }
+    }
+
+    fun playFromHost(songs: List<Music>, startIndex: Int = 0) {
+        if (songs.isEmpty()) return
+        val idx = startIndex.coerceIn(0, songs.lastIndex)
+        viewModelScope.launch {
+            val target = songs[idx]
+            val prepared = try {
+                preparePlayback(target)
+            } catch (e: Exception) {
+                Log.w("PlayerVM", "preparePlayback failed: ${e.message}")
+                null
+            }
+            if (prepared == null) {
+                _uiState.update { it.copy(isFallbackSource = false) }
+                musicPlayer.playSongList(songs, idx)
+                return@launch
+            }
+            _uiState.update { it.copy(isFallbackSource = prepared.fromFallback) }
+            val queue = songs.toMutableList().also { it[idx] = prepared.song }
+            val source = prepared.source
+            if (source != null) {
+                musicPlayer.playSong(source, prepared.song, queue, autoPlay = true)
+            } else {
+                musicPlayer.playSong(prepared.song, queue)
+            }
+        }
+    }
+
+    private data class PreparedPlayback(
+        val song: Music,
+        val source: PlayableSource? = null,
+        val fromFallback: Boolean = false
+    )
+
+    /**
+     * 将未预解析直链的歌曲（榜单/收藏等）补全为可播放形态：
+     * - B 站：bvid → cid → 纯音频直链；
+     * - 网易云：neteaseId → 歌曲 URL，VIP/取流失败时用 B 站同曲兜底；
+     * - QQ/酷狗/汽水/本地：交给 [PlaybackSourceResolver]（含注册表取流与 B 站兜底）。
+     */
+    private suspend fun preparePlayback(song: Music): PreparedPlayback? {
+        if (song.isLocal || song.musicSource == MusicSource.LOCAL) {
+            val resolved = playbackResolver.resolve(song) ?: return null
+            return PreparedPlayback(song, resolved, resolved.fromFallback)
+        }
+        when (song.musicSource) {
+            MusicSource.BILIBILI -> {
+                if (!song.url.isNullOrBlank()) return PreparedPlayback(song)
+                val bvid = song.bvid ?: return null
+                val cid = BilibiliApiClient.getCidForPage(bvid, song.page)
+                if (cid <= 0L) return null
+                val url = BilibiliApiClient.getAudioUrl(bvid, cid) ?: return null
+                return PreparedPlayback(song.copy(url = url))
+            }
+            MusicSource.NETEASE -> {
+                if (!song.url.isNullOrBlank()) return PreparedPlayback(song)
+                if (song.neteaseId > 0L) {
+                    val resp = withContext(Dispatchers.IO) {
+                        com.bilimusic.data.api.netease.NeteaseApiClient.getSongUrl(song.neteaseId)
+                    }
+                    val url = com.bilimusic.data.api.netease.NeteaseSongParser.parseSongUrlRaw(resp)
+                    if (!url.isNullOrBlank() && url != "__VIP_ONLY__") {
+                        return PreparedPlayback(song.copy(url = url))
+                    }
+                }
+                return fallbackToBilibiliForHost(song)
+            }
+            else -> {
+                val resolved = playbackResolver.resolve(song)
+                if (resolved != null) return PreparedPlayback(song, resolved, resolved.fromFallback)
+                if (!song.url.isNullOrBlank()) return PreparedPlayback(song)
+                return null
+            }
+        }
+    }
+
+    private suspend fun fallbackToBilibiliForHost(song: Music): PreparedPlayback? {
+        return try {
+            val keyword = "${song.title} ${song.artist}".trim()
+            if (keyword.isBlank()) return null
+            val best = BilibiliApiClient.pickClosestVideo(keyword, song.duration / 1000L) ?: return null
+            val detail = BilibiliApiClient.getVideoDetail(best.bvid) ?: return null
+            val cid = if (detail.cid > 0L) detail.cid else BilibiliApiClient.getCidForPage(best.bvid, 1)
+            if (cid <= 0L) return null
+            val streamUrl = BilibiliApiClient.getAudioUrl(best.bvid, cid) ?: return null
+            Log.i("PlayerVM", "B站兜底命中: ${song.title} -> ${best.bvid}")
+            PreparedPlayback(song.copy(url = streamUrl, bvid = best.bvid), fromFallback = true)
+        } catch (e: Exception) {
+            Log.w("PlayerVM", "B站兜底失败: ${e.message}")
+            null
         }
     }
 

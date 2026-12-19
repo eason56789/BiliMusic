@@ -38,6 +38,7 @@ import com.bilimusic.data.model.Music
 import com.bilimusic.data.model.Playlist
 import com.bilimusic.ui.components.BiliAsyncImage
 import com.bilimusic.ui.components.LocalIsBackgroundActive
+import com.bilimusic.ui.components.bottomScrollPadding
 import com.bilimusic.ui.components.neri.NeriGlassIconButton
 import com.bilimusic.ui.components.neri.NeriLargeTopBar
 import com.bilimusic.ui.components.neri.NeriGroupCard
@@ -122,7 +123,7 @@ internal fun PlaylistListScreen(
                     start = tokens.pageHorizontalPadding,
                     end = tokens.pageHorizontalPadding,
                     top = 4.dp,
-                    bottom = 28.dp
+                    bottom = bottomScrollPadding(28.dp)
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -151,7 +152,7 @@ internal fun PlaylistListScreen(
                     start = tokens.pageHorizontalPadding,
                     end = tokens.pageHorizontalPadding,
                     top = 4.dp,
-                    bottom = 28.dp
+                    bottom = bottomScrollPadding(28.dp)
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()

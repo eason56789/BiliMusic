@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bilimusic.ui.components.BiliAsyncImage
+import com.bilimusic.ui.components.bottomScrollPadding
 import com.bilimusic.data.download.DownloadProgress
 import com.bilimusic.data.model.DownloadStatus
 import com.bilimusic.data.model.DownloadTask
@@ -140,7 +141,7 @@ fun DownloadsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp)
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomScrollPadding(24.dp))
             ) {
                 // Group: Active downloads
                 if (activeTasks.isNotEmpty()) {

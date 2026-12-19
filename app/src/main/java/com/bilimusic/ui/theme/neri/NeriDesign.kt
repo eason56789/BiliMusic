@@ -74,13 +74,13 @@ object NeriMotion {
     val SmoothInOut: Easing = CubicBezierEasing(0.45f, 0f, 0.15f, 1f)
     val EmphasizedAccelerateSoft: Easing = CubicBezierEasing(0.55f, 0f, 0.3f, 1f)
 
-    const val SmoothDamping: Float = 0.88f
+    const val SmoothDamping: Float = 1f
     const val SmoothStiffness: Float = 380f
 
-    const val SnappyDamping: Float = 0.8f
+    const val SnappyDamping: Float = 1f
     const val SnappyStiffness: Float = 700f
 
-    const val BouncyDamping: Float = 0.7f
+    const val BouncyDamping: Float = 1f
     const val BouncyStiffness: Float = 460f
 
     fun <T> smooth(visibilityThreshold: T? = null): SpringSpec<T> = spring(

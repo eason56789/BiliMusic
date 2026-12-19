@@ -83,9 +83,9 @@ data class SettingsUiState(
     val miniPlayerAlpha: Float = 0f,
     val lyricFontSize: Float = 24f,
     // Spring animation
-    val springDamping: Float = 0.7f,
-    val springStiffness: Float = 260f,
-    val springEnabled: Boolean = true,
+    val springDamping: Float = 1f,
+    val springStiffness: Float = 380f,
+    val springEnabled: Boolean = false,
     // Import
     val isImportingLocal: Boolean = false,
     val importedCount: Int = 0,
@@ -538,9 +538,9 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { preferences.setSpringEnabled(v) }
     }
     fun resetSpringAnimationDefaults() {
-        AnimationConfig.dampingRatio.floatValue = 0.7f
-        AnimationConfig.stiffness.floatValue = 260f
-        AnimationConfig.springEnabled.value = true
+        AnimationConfig.dampingRatio.floatValue = 1f
+        AnimationConfig.stiffness.floatValue = 380f
+        AnimationConfig.springEnabled.value = false
         viewModelScope.launch { preferences.resetSpringAnimationDefaults() }
     }
 
