@@ -109,7 +109,12 @@ class MusicPlayer @Inject constructor(
     // 不依赖网络 URL（避免 URL 过期、省流量、播放更稳定）。
     private val localPathCache = mutableMapOf<String, String>()
     private val localPathCacheReady = kotlinx.coroutines.CompletableDeferred<Unit>()
+    // 均衡器默认关闭：系统 Equalizer 属于设备级 AudioEffect，不同 ROM 的默认预设/音效链差异很大，
+    // 自动开启可能让部分机型出现底噪、电流声甚至高频啸叫，只在用户主动开启时才挂载。
     private var equalizer: Equalizer? = null
+    private var equalizerSessionId: Int = -1
+    private val equalizerBandLevels = mutableMapOf<Short, Short>()
+    @Volatile private var equalizerDesiredEnabled: Boolean = false
     private var loudnessEnhancer: LoudnessEnhancer? = null
 
     private var retryCount = 0
@@ -437,6 +442,10 @@ class MusicPlayer @Inject constructor(
             })
             playWhenReady = true
         }
+        // ExoPlayer 重建后恢复用户主动开启的均衡器（默认关闭时不创建任何 AudioEffect）
+        if (equalizerDesiredEnabled) {
+            try { attachEqualizer() } catch (_: Exception) {}
+        }
         return exoPlayer!!
     }
 
@@ -520,27 +529,13 @@ class MusicPlayer @Inject constructor(
                 return
             }
 
-            // 若 B站 URL 是视频流 mp4（含视频轨），改为纯音频 DASH，避免解码视频导致高 CPU/高功耗。
-            // 数据库里旧存的兜底 URL 多为 720P/360P mp4 视频流，播放时 ExoPlayer 解码视频帧会烧 CPU。
-            val isBiliVideoMp4 = song.bvid != null &&
-                url.contains("bilivideo.com") && url.endsWith(".mp4")
-            if (isBiliVideoMp4) {
-                scope.launch(Dispatchers.IO) {
-                    val cid = try { com.bilimusic.data.api.BilibiliApiClient.getCidForPage(song.bvid!!, song.page) } catch (_: Exception) { null }
-                    val audioUrl = if (cid != null) {
-                        try { com.bilimusic.data.api.BilibiliApiClient.getDownloadAudioUrl(song.bvid!!, cid) } catch (_: Exception) { null }
-                    } else null
-                    if (audioUrl != null) {
-                        val updated = song.copy(url = audioUrl)
-                        _playlist.value = _playlist.value.map { if (it.id == song.id) updated else it }
-                        // 用纯音频 URL 重播（替换 media source）
-                        val player = getOrCreatePlayer()
-                        player.setMediaSource(buildMediaSource(audioUrl, currentHeaders))
-                        player.prepare()
-                        if (autoPlay) pendingAutoPlay = true
-                    }
-                }
-            }
+            // 若 B站 URL 是视频容器 mp4/flv（含视频轨），改为纯音频 DASH，避免解码视频导致高 CPU/高功耗/音频卡顿。
+            // 注意 B 站 durl 直链后面都带 ?deadline=... 查询串，不能用 endsWith(".mp4") 判断，
+            // 必须先把 query/fragment 去掉再看路径后缀（本地文件不处理）。
+            val isLocalUrl = url.startsWith("/") || url.startsWith("file://") || url.startsWith("content://")
+            val urlPath = url.substringBefore('#').substringBefore('?').lowercase()
+            val isBiliVideoContainer = song.bvid != null && !isLocalUrl &&
+                (urlPath.endsWith(".mp4") || urlPath.endsWith(".flv"))
 
             val player = getOrCreatePlayer()
             // 先静音并暂停，等音频管道清空后再切换，避免爆音
@@ -554,17 +549,45 @@ class MusicPlayer @Inject constructor(
                 _isPlaying.value = false
             }
             player.volume = _volume.value
-            player.playbackParameters = PlaybackParameters(_playbackSpeed.value, _pitch.value)
+            applyPlaybackParameters()
             player.setMediaSource(buildMediaSource(url, currentHeaders))
             player.prepare()
+            // B 站视频容器降级为纯音频流：网络请求放 IO，播放器操作回到主线程，并确认仍是当前歌曲
+            if (isBiliVideoContainer) {
+                scope.launch {
+                    val cid = withContext(Dispatchers.IO) {
+                        try { com.bilimusic.data.api.BilibiliApiClient.getCidForPage(song.bvid!!, song.page) } catch (_: Exception) { null }
+                    }
+                    val audioUrl = if (cid != null) {
+                        withContext(Dispatchers.IO) {
+                            try { com.bilimusic.data.api.BilibiliApiClient.getDownloadAudioUrl(song.bvid!!, cid) } catch (_: Exception) { null }
+                        }
+                    } else null
+                    if (audioUrl != null && _currentSong.value?.id == song.id && currentUrl == url) {
+                        val updated = song.copy(url = audioUrl)
+                        _playlist.value = _playlist.value.map { if (it.id == song.id) updated else it }
+                        currentUrl = audioUrl
+                        try {
+                            val player = getOrCreatePlayer()
+                            player.setMediaSource(buildMediaSource(audioUrl, currentHeaders))
+                            player.prepare()
+                            if (autoPlay) pendingAutoPlay = true
+                        } catch (e: Exception) {
+                            Log.w(TAG, "B站视频流转纯音频失败: ${e.message}")
+                        }
+                    }
+                }
+            }
             // STATE_READY 时恢复播放
             if (autoPlay) {
                 pendingAutoPlay = true
                 // 拉起前台服务，保证退到后台后播放不中断
                 MusicService.startIfNeeded(context, null)
             }
-            // 试着attach均衡器
-            try { attachEqualizer() } catch (_: Exception) {}
+            // 默认不触碰系统均衡器；仅用户主动开启过时才挂载到当前音频会话
+            if (equalizerDesiredEnabled) {
+                try { attachEqualizer() } catch (_: Exception) {}
+            }
         } catch (e: Exception) {
             Log.e(TAG, "playSong error", e)
             _error.value = "播放出错: ${e.localizedMessage}"
@@ -822,12 +845,12 @@ class MusicPlayer @Inject constructor(
         if (pitchFollowsSpeed) {
             _pitch.value = _playbackSpeed.value
         }
-        exoPlayer?.playbackParameters = PlaybackParameters(_playbackSpeed.value, _pitch.value)
+        applyPlaybackParameters()
     }
 
     fun setPitch(pitch: Float) {
         _pitch.value = pitch.coerceIn(0.1f, 5.0f)
-        exoPlayer?.playbackParameters = PlaybackParameters(_playbackSpeed.value, _pitch.value)
+        applyPlaybackParameters()
     }
 
     fun setPitchFollowsSpeed(enabled: Boolean) {
@@ -835,7 +858,22 @@ class MusicPlayer @Inject constructor(
         if (enabled) {
             // 开启时立即同步当前音调到倍速
             _pitch.value = _playbackSpeed.value
-            exoPlayer?.playbackParameters = PlaybackParameters(_playbackSpeed.value, _pitch.value)
+            applyPlaybackParameters()
+        }
+    }
+
+    /**
+     * 仅在倍速或音调确实偏离 1.0 时才启用 SonicAudioProcessor；
+     * 默认状态明确下发 PlaybackParameters.DEFAULT，避免无意义的音频重采样/变速处理引入杂音。
+     */
+    private fun applyPlaybackParameters() {
+        val player = exoPlayer ?: return
+        val speed = _playbackSpeed.value
+        val pitch = _pitch.value
+        player.playbackParameters = if (kotlin.math.abs(speed - 1f) < 0.01f && kotlin.math.abs(pitch - 1f) < 0.01f) {
+            PlaybackParameters.DEFAULT
+        } else {
+            PlaybackParameters(speed, pitch)
         }
     }
 
@@ -847,23 +885,60 @@ class MusicPlayer @Inject constructor(
 
     // ========== Equalizer & Loudness ==========
 
+    /** 均衡器是否处于用户主动开启状态（默认 false） */
+    fun isEqualizerEnabled(): Boolean = equalizerDesiredEnabled
+
+    /**
+     * 将均衡器挂载到当前 ExoPlayer 音频会话（仅在用户主动开启时创建）。
+     * 幂等：已挂载到同一会话时直接复用，不重复 new Equalizer。
+     * 创建后先写入已保存的频段增益（默认全 0 dB 平直），再启用，避免系统默认预设/残留增益影响。
+     */
     fun attachEqualizer(): Boolean {
+        if (!equalizerDesiredEnabled) return false
         val sessionId = exoPlayer?.audioSessionId ?: return false
         if (sessionId <= 0) return false
         return try {
+            val existing = equalizer
+            if (existing != null && equalizerSessionId == sessionId) {
+                existing.enabled = true
+                return true
+            }
             releaseEqualizer()
-            val eq = Equalizer(0, sessionId).apply { enabled = true }
+            val eq = Equalizer(0, sessionId)
+            val range = eq.bandLevelRange
+            val min = range[0].toInt()
+            val max = range[1].toInt()
+            for (i in 0 until eq.numberOfBands) {
+                val idx = i.toShort()
+                val levelMb = (equalizerBandLevels[idx]?.toInt() ?: 0).coerceIn(min, max)
+                try { eq.setBandLevel(idx, levelMb.toShort()) } catch (_: Exception) {}
+            }
+            eq.enabled = true
             equalizer = eq
+            equalizerSessionId = sessionId
             true
-        } catch (_: Exception) { false }
+        } catch (_: Exception) {
+            releaseEqualizer()
+            false
+        }
     }
 
+    /** 用户显式开关均衡器；关闭时彻底释放 AudioEffect，避免系统音效链继续处理音频 */
     fun setEqualizerEnabled(enabled: Boolean) {
-        try { equalizer?.enabled = enabled } catch (_: Exception) {}
+        equalizerDesiredEnabled = enabled
+        try {
+            if (enabled) {
+                attachEqualizer()
+            } else {
+                releaseEqualizer()
+            }
+        } catch (_: Exception) {}
     }
 
     fun setEqualizerBandLevel(band: Int, levelMb: Int) {
-        try { equalizer?.setBandLevel(band.toShort(), levelMb.toShort()) } catch (_: Exception) {}
+        val idx = band.toShort()
+        equalizerBandLevels[idx] = levelMb.toShort()
+        try { equalizer?.setBandLevel(idx, levelMb.toShort()) } catch (_: Exception) {}
     }
 
     fun getEqualizerBands(): List<Triple<Int, Int, Int>> {
@@ -874,6 +949,10 @@ class MusicPlayer @Inject constructor(
             }
         } catch (_: Exception) { emptyList() }
     }
+
+    /** 已保存的频段增益（未挂载 Equalizer 时用于面板回显） */
+    fun getStoredEqualizerBandLevels(): Map<Int, Int> =
+        equalizerBandLevels.mapKeys { it.key.toInt() }.mapValues { it.value.toInt() }
 
     fun setLoudnessGain(gainMb: Int) {
         try {
@@ -888,6 +967,7 @@ class MusicPlayer @Inject constructor(
     private fun releaseEqualizer() {
         try { equalizer?.enabled = false; equalizer?.release() } catch (_: Exception) {}
         equalizer = null
+        equalizerSessionId = -1
     }
 
     private fun releaseLoudnessEnhancer() {

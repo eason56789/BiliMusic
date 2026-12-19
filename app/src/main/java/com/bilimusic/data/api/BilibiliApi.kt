@@ -702,8 +702,8 @@ object BilibiliApiClient {
             if (playResp.code != 0) return@runCatching null
             val playData = playResp.data ?: return@runCatching null
 
-            val dlUrl = playData.durl?.firstOrNull { it.url.isNotBlank() }?.url
-                ?: playData.dash?.audio?.firstOrNull { it.baseUrl.isNotBlank() }?.baseUrl
+            val dlUrl = pickBestDashAudio(playData.dash?.audio)
+                ?: playData.durl?.firstOrNull { it.url.isNotBlank() }?.url
                 ?: return@runCatching null
 
             val cacheFile = java.io.File(cacheDir, "${bvid}.mp4")
@@ -780,10 +780,26 @@ object BilibiliApiClient {
             if (json.code != 0) return@runCatching null
             val data = json.data ?: return@runCatching null
 
-            // durl（完整音视频文件）→ dash音频
-            data.durl?.firstOrNull { it.url.isNotBlank() }?.url
-                ?: data.dash?.audio?.firstOrNull { it.baseUrl.isNotBlank() }?.baseUrl
+            // 纯音频 DASH 优先；durl（完整音视频文件）仅在没有 DASH 音频时兜底
+            pickBestDashAudio(data.dash?.audio)
+                ?: data.durl?.firstOrNull { it.url.isNotBlank() }?.url
         }.getOrElse { null }
+    }
+
+    /**
+     * 从 dash.audio 里挑最稳妥的纯音频流：优先标准 AAC 档位 192K > 132K > 64K，同档位取带宽更高者。
+     * 不再盲取 firstOrNull——接口返回顺序变化或混入异常音轨时，选错流可能导致爆音/电流声/无法解码。
+     * 对齐桌面端 pickBestDashAudio。
+     */
+    private fun pickBestDashAudio(audios: List<DashAudioItem>?): String? {
+        val usable = audios.orEmpty().filter { it.baseUrl.isNotBlank() }
+        if (usable.isEmpty()) return null
+        val priority = listOf(30280, 30232, 30216)
+        return usable.sortedWith(
+            compareBy<DashAudioItem> { item ->
+                priority.indexOf(item.id).let { if (it >= 0) it else priority.size }
+            }.thenByDescending { it.bandwidth }
+        ).firstOrNull()?.baseUrl
     }
 
     /**
@@ -833,7 +849,7 @@ object BilibiliApiClient {
             val json = GsonBuilder().setLenient().create().fromJson(body, BilibiliPlayUrlResponse::class.java)
             if (json.code != 0) return@runCatching null
 
-            json.data?.dash?.audio?.firstOrNull { it.baseUrl.isNotBlank() }?.baseUrl
+            pickBestDashAudio(json.data?.dash?.audio)
                 ?: json.data?.durl?.firstOrNull { it.url.isNotBlank() }?.url
         }.getOrElse { null }
     }

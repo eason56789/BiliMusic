@@ -356,25 +356,28 @@ private fun TimerBottomSheet(isActive: Boolean, remaining: Long, onSelect: (Long
 @Composable
 private fun EqualizerSheet(musicPlayer: com.bilimusic.player.MusicPlayer, onDismiss: () -> Unit) {
     var bands by remember { mutableStateOf<List<Triple<Int,Int,Int>>>(emptyList()) }
-    var enabled by remember { mutableStateOf(true) }
+    // 均衡器默认关闭：只有用户明确打开开关才会创建系统 AudioEffect（避免部分机型出现底噪/啸叫）
+    var enabled by remember { mutableStateOf(musicPlayer.isEqualizerEnabled()) }
     var selectedPreset by remember { mutableStateOf(com.bilimusic.player.model.EqualizerPresetId.FLAT) }
     // 当前各频段滑块值（-1..1 对应 -15..+15dB）
     var bandLevels by remember { mutableStateOf<Map<Int, Float>>(emptyMap()) }
 
     LaunchedEffect(Unit) {
-        // 从真实播放器拿频段（含当前增益），不再是硬编码
+        enabled = musicPlayer.isEqualizerEnabled()
+        // 仅在均衡器已经由用户开启并挂载时读取真实频段；打开面板本身不创建 AudioEffect
         val real = musicPlayer.getEqualizerBands()
         if (real.isNotEmpty()) {
             bands = real
             bandLevels = real.associate { (idx, _, levelMb) -> idx to (levelMb / 15f).coerceIn(-1f, 1f) }
         } else {
-            bands = listOf(
+            val fallback = listOf(
                 Triple(0, 60, 0), Triple(1, 230, 0), Triple(2, 910, 0),
                 Triple(3, 3600, 0), Triple(4, 14000, 0)
             )
+            bands = fallback
+            val saved = musicPlayer.getStoredEqualizerBandLevels()
+            bandLevels = fallback.associate { (idx, _, _) -> idx to ((saved[idx] ?: 0) / 15f).coerceIn(-1f, 1f) }
         }
-        // 确保均衡器已挂载到当前音频会话
-        if (bands.isNotEmpty()) musicPlayer.attachEqualizer()
     }
 
     // 应用预设：把预设 dB 值写入真实频段
@@ -399,7 +402,18 @@ private fun EqualizerSheet(musicPlayer: com.bilimusic.player.MusicPlayer, onDism
             // 启用开关
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text("启用均衡器", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                NeriSwitch(checked = enabled, onCheckedChange = { enabled = it; musicPlayer.setEqualizerEnabled(it) })
+                NeriSwitch(checked = enabled, onCheckedChange = { checked ->
+                    musicPlayer.setEqualizerEnabled(checked)
+                    enabled = musicPlayer.isEqualizerEnabled()
+                    if (checked) {
+                        // 挂载成功后读取真实频段（不同机型段数/中心频率可能不同）
+                        val real = musicPlayer.getEqualizerBands()
+                        if (real.isNotEmpty()) {
+                            bands = real
+                            bandLevels = real.associate { (idx, _, levelMb) -> idx to (levelMb / 15f).coerceIn(-1f, 1f) }
+                        }
+                    }
+                })
             }
             Spacer(Modifier.height(8.dp))
             // Presets row
