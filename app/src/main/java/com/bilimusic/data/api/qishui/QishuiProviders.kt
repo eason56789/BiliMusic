@@ -40,7 +40,7 @@ class QishuiPlaylistProvider @Inject constructor(
         api.playlistDetail(remoteId)
 }
 
-/** 歌词：取逐字歌词并由 [QishuiApi.fetchLyric] 转为 LRC 文本；无歌词返回 null */
+/** 歌词：直接取汽水原始逐字歌词（保留 <字起点,时长> 标记）；无歌词返回 null */
 class QishuiLyricProvider @Inject constructor(
     private val api: QishuiApi
 ) : SourceLyricProvider {

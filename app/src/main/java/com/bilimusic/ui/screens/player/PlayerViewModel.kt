@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import android.util.Log
 import com.bilimusic.data.api.BilibiliApiClient
+import com.bilimusic.data.api.LyricTextParser
+import com.bilimusic.data.player.RichLyricsRepository
+import com.bilimusic.data.player.RichLyricsResult
 import com.bilimusic.data.model.*
 import com.bilimusic.data.player.PlayableSource
 import com.bilimusic.data.player.PlaybackSourceResolver
@@ -102,7 +105,8 @@ class PlayerViewModel @Inject constructor(
     private val musicPlayer: MusicPlayer,
     private val preferences: AppPreferences,
     private val repository: com.bilimusic.data.repository.MusicRepository,
-    private val playbackResolver: PlaybackSourceResolver
+    private val playbackResolver: PlaybackSourceResolver,
+    private val richLyricsRepository: RichLyricsRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PlayerUiState())
@@ -162,6 +166,9 @@ class PlayerViewModel @Inject constructor(
                         // 分P歌曲用 song.id 查本地歌词（各分P歌词独立），并按所在分P取cid
                         lyricsLoadJob = loadLyrics(song.bvid, 0L, song.title, song.id, song.page)
                     }
+                } else if (song != null && !song.isLocal && song.source != "LOCAL") {
+                    // QQ / 酷狗 / 汽水等音源：走 SourceRegistry 原生歌词 + 跨源逐字补齐
+                    lyricsLoadJob = loadRemoteLyrics(song)
                 }
             }
         }
@@ -845,7 +852,7 @@ class PlayerViewModel @Inject constructor(
             val file = withContext(Dispatchers.IO) {
                 candidates.firstOrNull { it.exists() && it.length() > 0 }
             } ?: return false
-            val lines = withContext(Dispatchers.IO) { parseNeteaseLrc(file.readText()) }
+            val lines = withContext(Dispatchers.IO) { LyricTextParser.parseAuto(file.readText()) }
             if (lines.isEmpty()) return false
             allLyricsMap.clear()
             allLyricsMap["netease"] = lines
@@ -859,6 +866,22 @@ class PlayerViewModel @Inject constructor(
                 lyricsCanCycle = false
             ) }
             android.util.Log.d("PlayerVM", "Loaded local lyrics: ${file.name} (${lines.size} lines)")
+            // 缓存/下载的 .lrc 通常只有行级时间：先立刻显示本地歌词，再在后台尝试跨源补齐逐字版本
+            if (!LyricTextParser.hasWordTiming(lines)) {
+                val current = _uiState.value.currentSong
+                if (current != null && !current.isLocal) {
+                    val matched = current.id == songId || current.bvid == songId ||
+                        (current.neteaseId > 0L && current.neteaseId.toString() == songId) ||
+                        current.title == title
+                    if (matched) {
+                        val enriched = richLyricsRepository.enrich(current, lines)
+                        if (enriched != null && enriched.hasWordTiming && _uiState.value.currentSong?.id == current.id) {
+                            applyRemoteLyrics(enriched)
+                            android.util.Log.d("PlayerVM", "Local lyrics enriched by ${enriched.provider}: ${enriched.lines.size} lines, wordTimed=true")
+                        }
+                    }
+                }
+            }
             true
         } catch (_: Exception) { false }
     }
@@ -946,6 +969,22 @@ class PlayerViewModel @Inject constructor(
                         translatedLyrics = translationLines.takeIf { it.isNotEmpty() } ?: emptyList(),
                         lyricsCanCycle = canCycle
                     ) }
+                    android.util.Log.d("PlayerVM", "Loaded Bilibili subtitles: lines=${defaultLines.size}, wordTimed=${LyricTextParser.hasWordTiming(defaultLines)}")
+                    // B 站字幕只有行级时间：异步找一份带逐字时间的版本（QQ QRC → 网易云 YRC → AMLL），拿到就替换
+                    if (!LyricTextParser.hasWordTiming(defaultLines)) {
+                        val song = _uiState.value.currentSong
+                        if (song != null) {
+                            val enriched = richLyricsRepository.enrich(song, defaultLines)
+                            if (enriched != null && enriched.hasWordTiming && _uiState.value.currentSong?.bvid == bvid) {
+                                loadedMap[defaultLang] = enriched.lines
+                                allLyricsMap[defaultLang] = enriched.lines
+                                android.util.Log.d("PlayerVM", "Bilibili lyrics enriched by ${enriched.provider}: lines=${enriched.lines.size}, wordTimed=true")
+                                if (_uiState.value.selectedLyricsLanguage == defaultLang) {
+                                    _uiState.update { it.copy(lyrics = enriched.lines) }
+                                }
+                            }
+                        }
+                    }
                 } else {
                     android.util.Log.d("PlayerVM", "Lyrics arrived for wrong song, discarding")
                 }
@@ -970,154 +1009,124 @@ class PlayerViewModel @Inject constructor(
                 val yrcStr = root.optJSONObject("yrc")?.optString("lyric", "") ?: ""
                 val ytlrcStr = root.optJSONObject("ytlrc")?.optString("lyric", "") ?: ""
 
-                android.util.Log.d("PlayerVM", "loadNeteaseLyrics: id=$neteaseId lrc.len=${lyricStr.length} tlyric.len=${tlyricStr.length} yrc.len=${yrcStr.length} ytlrc.len=${ytlrcStr.length}")
+                android.util.Log.d("PlayerVM", "loadNeteaseLyrics: id=$neteaseId lrc.len=${lyricStr.length} tlyric.len=${tlyricStr.length} yrc.len=${yrcStr.length} klyric.len=${klyricStr.length} ytlrc.len=${ytlrcStr.length}")
 
-                val hasKaraoke = yrcStr.isNotBlank() || klyricStr.isNotBlank()
-                val lyricContent = if (hasKaraoke) (yrcStr.ifBlank { klyricStr }) else lyricStr
-                if (lyricContent.isBlank()) {
-                    android.util.Log.w("PlayerVM", "loadNeteaseLyrics: blank content, returning")
-                    return@launch
+                val lrcLines = LyricTextParser.parseAuto(lyricStr)
+                val yrcLines = LyricTextParser.parseAuto(yrcStr)
+                val klyricLines = LyricTextParser.parseAuto(klyricStr)
+                // yrc / klyric 有逐字且行数不明显残缺时优先，否则回退普通 LRC
+                val karaokeLines = when {
+                    LyricTextParser.hasWordTiming(yrcLines) &&
+                        (lrcLines.isEmpty() || yrcLines.size >= lrcLines.size * 0.6) -> yrcLines
+                    LyricTextParser.hasWordTiming(klyricLines) &&
+                        (lrcLines.isEmpty() || klyricLines.size >= lrcLines.size * 0.6) -> klyricLines
+                    else -> emptyList()
                 }
-                val translation = tlyricStr.ifBlank { ytlrcStr }
-
-                // Auto-detect YRC vs LRC
-                var lines = parseNeteaseLyricLines(lyricContent)
-                // YRC 逐字格式解析可能失败（返回 0 行），此时回退用普通 LRC，
-                // 保证有正常歌词时也能显示。
-                if (lines.isEmpty() && hasKaraoke && lyricStr.isNotBlank()) {
-                    android.util.Log.d("PlayerVM", "loadNeteaseLyrics: yrc parse failed, fallback to lrc")
-                    lines = parseNeteaseLyricLines(lyricStr)
-                }
+                var lines = if (karaokeLines.isNotEmpty()) karaokeLines
+                    else if (lrcLines.isNotEmpty()) lrcLines
+                    else if (yrcLines.isNotEmpty()) yrcLines
+                    else klyricLines
                 if (lines.isEmpty()) {
                     android.util.Log.w("PlayerVM", "loadNeteaseLyrics: parsed 0 lines, returning")
                     return@launch
                 }
+                val translation = tlyricStr.ifBlank { ytlrcStr }
+                var transLines = if (translation.isNotBlank()) LyricTextParser.parseAuto(translation) else emptyList()
+                applyNeteaseLyrics(lines, transLines)
+                android.util.Log.d("PlayerVM", "loadNeteaseLyrics: ${lines.size} lines, wordTimed=${LyricTextParser.hasWordTiming(lines)}, trans=${transLines.size}")
 
-                val transLines = if (translation.isNotBlank()) {
-                    parseNeteaseLyricLines(translation)
-                } else emptyList()
-                android.util.Log.d("PlayerVM", "loadNeteaseLyrics: ${lines.size} lines, ${transLines.size} trans lines")
-
-                allLyricsMap.clear()
-                allLyricsMap["netease"] = lines
-                if (transLines.isNotEmpty()) {
-                    allLyricsMap["netease_en"] = transLines
+                // 精确 ID 的网易云歌词若仍无逐字（无 YRC / 只有普通 LRC），跨源补齐
+                val song = _uiState.value.currentSong
+                if (song != null && song.neteaseId == neteaseId && !LyricTextParser.hasWordTiming(lines)) {
+                    val enriched = richLyricsRepository.enrich(song, lines)
+                    if (enriched != null && enriched.hasWordTiming && _uiState.value.currentSong?.neteaseId == neteaseId) {
+                        lines = enriched.lines
+                        if (transLines.isEmpty() && enriched.translated.isNotEmpty()) transLines = enriched.translated
+                        applyNeteaseLyrics(lines, transLines)
+                        android.util.Log.d("PlayerVM", "Netease lyrics enriched by ${enriched.provider}: ${lines.size} lines, wordTimed=true")
+                    }
                 }
-
-                val hasTrans = transLines.isNotEmpty()
-                // 外文歌且译文为中文时，默认显示中文译文（与"中"模式一致）；
-                // 中文歌默认显示原文。用 CJK 字符判断 原文/译文 哪个是中文。
-                val origCjk = lines.sumOf { it.text.count(::isCjkChar) }
-                val transCjk = transLines.sumOf { it.text.count(::isCjkChar) }
-                val showTransByDefault = hasTrans && transCjk > origCjk
-                _uiState.update { it.copy(
-                    lyrics = if (showTransByDefault) transLines else lines,
-                    lyricsLanguages = if (hasTrans) {
-                        listOf("netease" to "原文", "netease_en" to "译文")
-                    } else {
-                        listOf("netease" to "歌词")
-                    },
-                    selectedLyricsLanguage = if (showTransByDefault) "netease_en" else "netease",
-                    translatedLyrics = if (hasTrans) transLines else emptyList(),
-                    lyricsMode = 0,
-                    showCombinedLyrics = false,
-                    lyricsCanCycle = hasTrans
-                ) }
-                android.util.Log.d("PlayerVM", "loadNeteaseLyrics: updated UI state, hasTrans=$hasTrans, showTransByDefault=$showTransByDefault")
             } catch (e: Exception) {
                 android.util.Log.e("PlayerVM", "loadNeteaseLyrics failed", e)
             }
         }
     }
 
+    private fun applyNeteaseLyrics(
+        lines: List<com.bilimusic.data.api.LyricLine>,
+        transLines: List<com.bilimusic.data.api.LyricLine>
+    ) {
+        allLyricsMap.clear()
+        allLyricsMap["netease"] = lines
+        if (transLines.isNotEmpty()) allLyricsMap["netease_en"] = transLines
+        val hasTrans = transLines.isNotEmpty()
+        val origCjk = lines.sumOf { it.text.count(::isCjkChar) }
+        val transCjk = transLines.sumOf { it.text.count(::isCjkChar) }
+        val showTransByDefault = hasTrans && transCjk > origCjk
+        _uiState.update { it.copy(
+            lyrics = if (showTransByDefault) transLines else lines,
+            lyricsLanguages = if (hasTrans) {
+                listOf("netease" to "原文", "netease_en" to "译文")
+            } else {
+                listOf("netease" to "歌词")
+            },
+            selectedLyricsLanguage = if (showTransByDefault) "netease_en" else "netease",
+            translatedLyrics = if (hasTrans) transLines else emptyList(),
+            lyricsMode = 0,
+            showCombinedLyrics = false,
+            lyricsCanCycle = hasTrans
+        ) }
+    }
+
+    /** QQ / 酷狗 / 汽水等远端音源：原生歌词 + 跨源逐字补齐。 */
+    private fun loadRemoteLyrics(song: Music): kotlinx.coroutines.Job {
+        return viewModelScope.launch {
+            try {
+                if (tryLoadLocalLyrics(song.id, song.title)) return@launch
+                val result = richLyricsRepository.loadFromSource(song)
+                if (result == null || result.lines.isEmpty()) {
+                    android.util.Log.d("PlayerVM", "loadRemoteLyrics: no lyrics for source=${song.source} title=${song.title}")
+                    return@launch
+                }
+                if (_uiState.value.currentSong?.id != song.id) return@launch
+                applyRemoteLyrics(result)
+                android.util.Log.d("PlayerVM", "loadRemoteLyrics: provider=${result.provider} lines=${result.lines.size} wordTimed=${result.hasWordTiming}")
+            } catch (e: Exception) {
+                android.util.Log.e("PlayerVM", "loadRemoteLyrics failed", e)
+            }
+        }
+    }
+
+    private fun applyRemoteLyrics(result: RichLyricsResult) {
+        val lines = result.lines
+        val transLines = result.translated
+        allLyricsMap.clear()
+        allLyricsMap["netease"] = lines
+        if (transLines.isNotEmpty()) allLyricsMap["netease_en"] = transLines
+        val hasTrans = transLines.isNotEmpty()
+        val origCjk = lines.sumOf { it.text.count(::isCjkChar) }
+        val transCjk = transLines.sumOf { it.text.count(::isCjkChar) }
+        val showTransByDefault = hasTrans && transCjk > origCjk
+        _uiState.update { it.copy(
+            lyrics = if (showTransByDefault) transLines else lines,
+            lyricsLanguages = if (hasTrans) {
+                listOf("netease" to "原文", "netease_en" to "译文")
+            } else {
+                listOf("netease" to "歌词")
+            },
+            selectedLyricsLanguage = if (showTransByDefault) "netease_en" else "netease",
+            translatedLyrics = if (hasTrans) transLines else emptyList(),
+            lyricsMode = 0,
+            showCombinedLyrics = false,
+            lyricsCanCycle = hasTrans
+        ) }
+    }
+
     /**
-     * 解析网易云歌词，自动检测 YRC 逐字 / 普通 LRC 两种格式。
-     * YRC 格式：`[起始ms,持续ms]整句(字0start,字0dur)字0(字1start,字1dur)字1...`
-     * 解析出逐字起始时间戳填入 LyricLine.wordTimes（与 text 字符一一对应）。
-     * LRC 格式：`[mm:ss.xx]text`，无逐字数据（wordTimes 为空）。
+     * 解析歌词：统一交给 [LyricTextParser]（YRC / QRC / KRC / 汽水 / TTML / LRC 自动识别）。
      */
     private fun parseNeteaseLyricLines(content: String): List<com.bilimusic.data.api.LyricLine> {
-        if (content.contains(Regex("""\[\d{1,19},\s*\d{1,19}]"""))) {
-            return parseNeteaseYrc(content)
-        }
-        return parseNeteaseLrc(content)
-    }
-
-    // 普通 LRC 解析：[mm:ss.xx]text
-    private fun parseNeteaseLrc(content: String): List<com.bilimusic.data.api.LyricLine> {
-        val tag = Regex("""\[(\d{2}):(\d{2})(?:\.(\d{2,3}))?]""")
-        val timeline = mutableListOf<Pair<Long, String>>()
-        content.lines().forEach { raw ->
-            val line = raw.trim()
-            if (line.isEmpty()) return@forEach
-            val m = tag.find(line) ?: return@forEach
-            val mm = m.groupValues[1].toInt()
-            val ss = m.groupValues[2].toInt()
-            val msStr = m.groupValues.getOrNull(3).orEmpty()
-            val ms = when (msStr.length) { 0 -> 0; 2 -> msStr.toInt() * 10; else -> msStr.toInt() }
-            val time = mm * 60_000L + ss * 1_000L + ms
-            val text = line.substring(m.range.last + 1).trim()
-            if (text.isNotEmpty()) timeline.add(time to text)
-        }
-        timeline.sortBy { it.first }
-        val out = mutableListOf<com.bilimusic.data.api.LyricLine>()
-        for (i in timeline.indices) {
-            val (start, text) = timeline[i]
-            out.add(com.bilimusic.data.api.LyricLine(timeMs = start, text = text))
-        }
-        return out
-    }
-
-    // 网易云 YRC 逐字解析：[start,dur]整句(字start,字dur)字...
-    // 注意：字时间戳 (字start,...) 本身就是「绝对时间 ms」，不是相对行起始的偏移！
-    // 例：[16560,3340](16560,570,0)欢(17130,320,0)笑 → 欢=16560ms, 笑=17130ms
-    // wordTimes 直接采用字绝对时间，与拼接文本字符一一对应。
-    private fun parseNeteaseYrc(content: String): List<com.bilimusic.data.api.LyricLine> {
-        val lineRegex = Regex("""\[\s*(\d{1,19})\s*,\s*(\d{1,19})\s*](.*)""")
-        // 第 2 组是段时长 dur(ms):用来给出真实的分段起止,而不是只给起点
-        val segRegex = Regex("""\(\s*(\d{1,19})\s*,\s*(\d{1,19})\s*,\s*[-\d]{1,20}\s*\)([^()\n\r]*)""")
-        val out = mutableListOf<com.bilimusic.data.api.LyricLine>()
-        content.lines().forEach { raw ->
-            val line = raw.trim()
-            if (line.isEmpty()) return@forEach
-            val m = lineRegex.find(line) ?: return@forEach
-            val lineStart = m.groupValues[1].toLong()
-            val body = m.groupValues[3]
-            // 逐字段：拼接完整文本，字时间戳直接用绝对时间（不再加 lineStart）
-            val wordTimes = mutableListOf<Long>()
-            val words = mutableListOf<com.bilimusic.data.api.LyricWord>()
-            val text = StringBuilder()
-            segRegex.findAll(body).forEach { seg ->
-                val absStart = seg.groupValues[1].toLong()
-                val dur = seg.groupValues[2].toLongOrNull() ?: 0L
-                val segText = seg.groupValues[3]
-                if (segText.isNotEmpty()) {
-                    // 展平：段内每个字符都记同一起始时间，保证 wordTimes.size == text.length
-                    repeat(segText.length) { wordTimes.add(absStart) }
-                    text.append(segText)
-                    // 真实分段：YRC 的 dur 就是这一段的持续时间，直接把词级起止给下游
-                    words.add(
-                        com.bilimusic.data.api.LyricWord(
-                            text = segText,
-                            timeMs = absStart,
-                            endMs = if (dur > 0) absStart + dur else 0L
-                        )
-                    )
-                }
-            }
-            if (text.isNotEmpty()) {
-                out.add(
-                    com.bilimusic.data.api.LyricLine(
-                        timeMs = lineStart,
-                        text = text.toString(),
-                        wordTimes = wordTimes,
-                        words = words
-                    )
-                )
-            }
-        }
-        out.sortBy { it.timeMs }
-        return out
+        return LyricTextParser.parseAuto(content)
     }
 
     // ===== Comments =====

@@ -156,8 +156,8 @@ class QishuiApi @Inject constructor(
         }
 
     /**
-     * 取逐字歌词并转换为普通 LRC 文本。
-     * 失败 / 无歌词返回 null。
+     * 取原始逐字歌词（`[行起点,行时长]<字相对起点,字时长,0>字...`）。
+     * 不再压成普通 LRC，交给统一解析层保留逐字时间；失败 / 无歌词返回 null。
      */
     suspend fun fetchLyric(trackId: String): String? =
         withContext(Dispatchers.IO) {
@@ -518,7 +518,9 @@ internal fun parseQishuiLyric(json: JSONObject, trackId: String): String? {
         val lyricInfo = trackEntity.optJSONObject("display_info")?.optJSONObject("lyric_info") ?: continue
         val content = lyricInfo.optJSONObject("lyric_entity")?.optString("content")
             ?: lyricInfo.optString("content")
-        return qishuiLyricToLrc(content)
+        val raw = content?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        return raw
     }
     return null
 }
