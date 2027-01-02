@@ -169,7 +169,7 @@ private fun categorySubtitle(cat: SettingsCategory, uiState: SettingsUiState): S
         "剩余 ${String.format("%02d:%02d", m, s)}"
     } else "关闭"
     SettingsCategory.BACKUP -> "备份歌单、设置与音乐文件"
-    SettingsCategory.ABOUT -> "v2.1.0"
+    SettingsCategory.ABOUT -> "v2.1.1"
 }
 
 // ===== 个性化 =====
@@ -652,7 +652,7 @@ private fun AboutPage(uiState: SettingsUiState, viewModel: SettingsViewModel, on
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = bottomScrollPadding(24.dp))) {
             item { SettingsGroupHeader("关于") }
-            item { SettingsItem(icon = Icons.Outlined.Info, title = "关于 BiliMusic", subtitle = "v2.1.0", onClick = { showAboutDialog = true }) }
+            item { SettingsItem(icon = Icons.Outlined.Info, title = "关于 BiliMusic", subtitle = "v2.1.1", onClick = { showAboutDialog = true }) }
 
             // 更新
             item { SettingsGroupHeader("更新") }
